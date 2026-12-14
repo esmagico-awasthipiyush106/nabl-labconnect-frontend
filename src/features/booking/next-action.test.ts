@@ -3,6 +3,7 @@ import {
   BOOKING_STATUSES,
   ROLES,
   allowedActions,
+  viewerOf,
   bookingDetailSchema,
   bookingListItemSchema,
   progressIndex,
@@ -129,7 +130,7 @@ function detail(status: BookingStatus, role: Role, over: Partial<BookingDetail> 
     events: [
       { id: id(10), type: 'submit', text: 'Booking requested', actorRole: 'buyer', actorName: 'Ramesh Kulkarni', fromStatus: null, toStatus: 'REQUESTED', sampleId: null, createdAt: at(-1) },
     ],
-    allowedActions: allowedActions(status, role),
+    allowedActions: allowedActions(status, viewerOf(role)),
     createdAt: at(-1),
     updatedAt: at(-1),
     ...over,
@@ -348,17 +349,17 @@ describe('next action: lab', () => {
 describe('next action: admin', () => {
   it('resolves disputes and uses controls elsewhere', () => {
     const dispute = { id: id(40), reason: 'result_looks_wrong', note: 'Our test shows 590 MPa.', status: 'open', raisedAt: at(-2), adminNote: null, closedByRole: null, closedAt: null } as const;
-    const disputed = nextAction(detail('DISPUTED', 'admin', { dispute }), 'admin', NOW);
+    const disputed = nextAction(detail('DISPUTED', 'qci_super_admin', { dispute }), 'qci_super_admin', NOW);
     expect(disputed).toMatchObject({ tone: 'action', title: 'Dispute to resolve', lines: ['“Our test shows 590 MPa.” (Result looks wrong)'] });
     expect(disputed.buttons.map((b) => b.action)).toEqual(['close_dispute']);
 
-    const paid = nextAction(detail('PAID', 'admin'), 'admin', NOW);
+    const paid = nextAction(detail('PAID', 'qci_super_admin'), 'qci_super_admin', NOW);
     expect(paid).toMatchObject({ tone: 'calm', title: 'Admin controls' });
     expect(paid.buttons.map((b) => b.action)).toEqual(['admin_cancel']);
 
-    const flagged = detail('PAID', 'admin', { flags: ['not_dispatched'], allowedActions: allowedActions('PAID', 'admin', { flags: ['not_dispatched'] }) });
-    expect(nextAction(flagged, 'admin', NOW).tone).toBe('action');
-    expect(actions(flagged, 'admin')).toEqual(['clear_flags', 'admin_cancel']);
+    const flagged = detail('PAID', 'qci_super_admin', { flags: ['not_dispatched'], allowedActions: allowedActions('PAID', 'admin', { flags: ['not_dispatched'] }) });
+    expect(nextAction(flagged, 'qci_super_admin', NOW).tone).toBe('action');
+    expect(actions(flagged, 'qci_super_admin')).toEqual(['clear_flags', 'admin_cancel']);
   });
 });
 
@@ -382,7 +383,7 @@ describe('next action: every role and status', () => {
     for (const role of ROLES) {
       for (const status of BOOKING_STATUSES) {
         const busy = { flags: ['not_dispatched'] as const, refundPending: true };
-        const booking = detail(status, role, { flags: [...busy.flags], allowedActions: allowedActions(status, role, busy) });
+        const booking = detail(status, role, { flags: [...busy.flags], allowedActions: allowedActions(status, viewerOf(role), busy) });
         for (const button of nextAction(booking, role, NOW).buttons) shown.add(button.action);
       }
     }
@@ -434,7 +435,7 @@ describe('booking row: what happens next', () => {
     expect(nextLine(row('ACCEPTED'), 'buyer', NOW)).toBe('Pay by 3 Dec, 5:00 am');
     expect(nextLine(row('ACCEPTED'), 'lab', NOW)).toBe('Payment due 3 Dec, 5:00 am');
     expect(nextLine(row('PAID'), 'buyer', NOW)).toBe('Send the samples by 4 Dec 2026');
-    expect(nextLine(row('PAID'), 'admin', NOW)).toBe('Samples due 4 Dec 2026');
+    expect(nextLine(row('PAID'), 'qci_super_admin', NOW)).toBe('Samples due 4 Dec 2026');
   });
 
   it('shows dispatch, report and refund facts', () => {

@@ -15,7 +15,7 @@ import {
   type BookingStatus,
   type DispatchMode,
   type RefundTrigger,
-  type Role,
+  type BookingViewer,
 } from './enums';
 
 /* ---------- actors ---------- */
@@ -311,7 +311,7 @@ function transitionGateOpen(t: BookingTransition, ctx: BookingActionContext): bo
 function auxiliaryAllowed(
   action: AuxiliaryAction,
   status: BookingStatus,
-  role: Role,
+  role: BookingViewer,
   ctx: BookingActionContext,
 ): boolean {
   switch (action) {
@@ -352,7 +352,7 @@ function auxiliaryAllowed(
  */
 export function allowedActions(
   status: BookingStatus,
-  role: Role,
+  role: BookingViewer,
   context: Partial<BookingActionContext> = {},
 ): BookingAction[] {
   const ctx: BookingActionContext = { ...DEFAULT_ACTION_CONTEXT, ...context };

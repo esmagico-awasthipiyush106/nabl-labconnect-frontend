@@ -27,7 +27,8 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/lab/profile', label: 'Lab profile', icon: 'lab' },
     { href: '/lab/payouts', label: 'Payouts', icon: 'money' },
   ],
-  admin: [
+  // QCI Super Admin: full platform control, including the user console (section 9).
+  qci_super_admin: [
     { href: '/admin', label: 'Overview', icon: 'grid' },
     { href: '/admin/bookings', label: 'Bookings', icon: 'list' },
     { href: '/admin/labs', label: 'Labs', icon: 'lab' },
@@ -35,7 +36,14 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/admin/disputes', label: 'Disputes', icon: 'flag' },
     { href: '/admin/refunds', label: 'Refunds', icon: 'undo' },
     { href: '/admin/ledger', label: 'Ledger', icon: 'bank' },
+    { href: '/admin/users', label: 'Users', icon: 'sign' },
     { href: '/admin/settings', label: 'Settings', icon: 'sliders', alsoUnder: ['/admin/audit-log'] },
+  ],
+  // MSME Admin: oversight of bookings & disputes only (section 9).
+  msme_admin: [
+    { href: '/admin', label: 'Overview', icon: 'grid' },
+    { href: '/admin/bookings', label: 'Bookings', icon: 'list' },
+    { href: '/admin/disputes', label: 'Disputes', icon: 'flag' },
   ],
 };
 
@@ -45,7 +53,8 @@ export const VERIFY_ITEM: NavItem = { href: '/verify', label: 'Verify a report',
 export const ROLE_LABEL: Record<Role, string> = {
   buyer: 'Buyer',
   lab: 'Lab',
-  admin: 'Admin',
+  qci_super_admin: 'Super Admin',
+  msme_admin: 'MSME Admin',
 };
 
 /** Counts shown next to navigation items, keyed by the item's href. */

@@ -9,6 +9,7 @@ import {
   DEFAULT_SETTINGS,
   computeRefund,
   refundTriggerFor,
+  viewerOf,
   type BookingStatus,
   type FeeRates,
   type RefundRates,
@@ -81,7 +82,7 @@ export function bookingRefundRates(price: StoredPrice, live: RefundRates): Refun
  */
 export function cancelRefundPreview(booking: Payable, role: Role, rates: RefundRates): RefundPreview | null {
   if (!booking.payment) return null;
-  const trigger = refundTriggerFor(booking.status, 'cancel', role);
+  const trigger = refundTriggerFor(booking.status, 'cancel', viewerOf(role));
   return trigger ? preview(trigger, booking.price.totalPaise, bookingRefundRates(booking.price, rates)) : null;
 }
 

@@ -16,7 +16,8 @@ export function proxy(request: NextRequest) {
   const needed = requiredRole(pathname);
   if (needed === null) return NextResponse.next();
   if (!role) return redirect(LOGIN_PATH);
-  if (needed !== 'any' && needed !== role) return redirect(ROLE_HOME[role]);
+  const allowed = needed === 'any' || (Array.isArray(needed) ? needed.includes(role) : needed === role);
+  if (!allowed) return redirect(ROLE_HOME[role]);
   return NextResponse.next();
 }
 

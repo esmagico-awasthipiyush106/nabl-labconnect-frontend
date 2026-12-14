@@ -155,10 +155,16 @@ function nextLine(booking: DemoBooking): string {
 const NAV_BADGES: Record<Role, NavBadges> = {
   buyer: { '/bookings': 3 },
   lab: { '/lab/requests': 1, '/lab/intake': 2, '/lab/testing': 1 },
-  admin: { '/admin/applications': 1, '/admin/disputes': 1, '/admin/refunds': 2 },
+  qci_super_admin: { '/admin/applications': 1, '/admin/disputes': 1, '/admin/refunds': 2 },
+  msme_admin: { '/admin/disputes': 1 },
 };
 
-const NAV_CURRENT: Record<Role, string> = { buyer: '/bookings', lab: '/lab/requests', admin: '/admin' };
+const NAV_CURRENT: Record<Role, string> = {
+  buyer: '/bookings',
+  lab: '/lab/requests',
+  qci_super_admin: '/admin',
+  msme_admin: '/admin',
+};
 
 /* ---------- form demo (React Hook Form + Zod) ---------- */
 

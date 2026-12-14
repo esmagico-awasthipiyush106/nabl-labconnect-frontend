@@ -19,20 +19,26 @@ import {
   bpsSchema,
   csvEnumSchema,
   dateSchema,
+  emailSchema,
   idSchema,
   ledgerAccountSchema,
   ledgerEntryTypeSchema,
   longTextSchema,
+  notificationChannelSchema,
+  orgTypeSchema,
   pageQuerySchema,
   paginated,
   paiseSchema,
+  phoneSchema,
   queryBooleanSchema,
   refundStatusSchema,
   refundTriggerSchema,
   roleSchema,
+  shortTextSchema,
   timestampSchema,
+  userStatusSchema,
 } from './common';
-import { BOOKING_STATUSES, type SettingKey } from './enums';
+import { ADMIN_ROLES, BOOKING_STATUSES, type SettingKey } from './enums';
 import { labBasicsSchema } from './lab-application';
 import { ledgerEntrySchema } from './lab-money';
 import { bookabilityIssueSchema, labBankAccountSchema } from './lab-profile';
@@ -377,3 +383,92 @@ export type ListAuditLogQuery = z.infer<typeof listAuditLogQuerySchema>;
 
 export const auditLogSchema = paginated(auditLogEntrySchema);
 export type AuditLog = z.infer<typeof auditLogSchema>;
+
+/* ---------- section 9.3: user management (Super Admin) ---------- */
+
+/** Only the administrator tiers can be assigned through the console; a buyer or lab
+ * role stays bound to its organisation, so those users are managed by status only. */
+export const adminRoleSchema = z.enum(ADMIN_ROLES);
+
+/** `GET /admin/users` query: search by name or email, filter by role and status. */
+export const listAdminUsersQuerySchema = pageQuerySchema.extend({
+  q: z.string().trim().max(200).optional(),
+  role: roleSchema.optional(),
+  status: userStatusSchema.optional(),
+});
+export type ListAdminUsersQuery = z.infer<typeof listAdminUsersQuerySchema>;
+
+/** One user as the admin console sees it. */
+export const adminUserSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  email: z.string(),
+  phone: z.string().nullable(),
+  role: roleSchema,
+  status: userStatusSchema,
+  /** The buyer organisation's legal name or the lab site's name; null for administrators. */
+  orgName: z.string().nullable(),
+  /** `buyer` or `lab`; null for administrators (who have no organisation). */
+  orgType: orgTypeSchema.nullable(),
+  createdAt: timestampSchema,
+});
+export type AdminUser = z.infer<typeof adminUserSchema>;
+
+export const adminUserListSchema = paginated(adminUserSchema);
+export type AdminUserList = z.infer<typeof adminUserListSchema>;
+
+/** `POST /admin/users`: invite a new administrator (no organisation). */
+export const createAdminUserBodySchema = z.object({
+  name: shortTextSchema,
+  email: emailSchema,
+  phone: phoneSchema.nullable().optional(),
+  role: adminRoleSchema,
+});
+export type CreateAdminUserBody = z.infer<typeof createAdminUserBodySchema>;
+
+/** `POST /admin/users/:id/status`: enable or disable any account. */
+export const setUserStatusBodySchema = z.object({
+  status: z.enum(['active', 'disabled']),
+});
+export type SetUserStatusBody = z.infer<typeof setUserStatusBodySchema>;
+
+/** `POST /admin/users/:id/role`: move an administrator between tiers. */
+export const setUserRoleBodySchema = z.object({
+  role: adminRoleSchema,
+});
+export type SetUserRoleBody = z.infer<typeof setUserRoleBodySchema>;
+
+/* ---------- section 9.4: customer–lab communication log ---------- */
+
+/**
+ * A read-only, timestamped audit of everything said and done on a booking, for an
+ * administrator. It merges three sources already in the system: the booking's
+ * timeline events, the dispute's own messages, and the notifications delivered to
+ * each party. Nothing new is written.
+ */
+export const COMMS_LOG_KINDS = ['event', 'dispute', 'notification'] as const;
+export const commsLogKindSchema = z.enum(COMMS_LOG_KINDS);
+export type CommsLogKind = (typeof COMMS_LOG_KINDS)[number];
+
+export const commsLogEntrySchema = z.object({
+  /** A stable client key (e.g. `event:<uuid>`), not a database id: entries merge three sources. */
+  id: z.string(),
+  kind: commsLogKindSchema,
+  /** The party who acted (`event`/`dispute`) or was notified (`notification`): a role, or `system`. */
+  party: z.string(),
+  /** The person's name, when known. */
+  partyName: z.string().nullable(),
+  /** The delivery channel of a `notification` (`in_app`/`email`/…); null for an `event` or `dispute`. */
+  channel: notificationChannelSchema.nullable(),
+  text: z.string(),
+  at: timestampSchema,
+});
+export type CommsLogEntry = z.infer<typeof commsLogEntrySchema>;
+
+/** `GET /admin/bookings/:id/comms-log` response: the booking's full communication history, oldest first. */
+export const commsLogSchema = z.object({
+  bookingId: idSchema,
+  bookingCode: bookingCodeSchema,
+  entries: z.array(commsLogEntrySchema),
+});
+export type CommsLog = z.infer<typeof commsLogSchema>;

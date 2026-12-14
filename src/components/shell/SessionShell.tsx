@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from 'react';
-import type { Role } from '@/contract';
+import { ADMIN_ROLES, type Role } from '@/contract';
 import { Loading } from '@/components/ui';
 import { getSession, requireSession } from '@/lib/session';
 import { SessionProvider } from '@/lib/session-context';
@@ -47,6 +47,30 @@ export function RoleShell({
         <RoleGate role={role}>{children}</RoleGate>
       </Suspense>
     </AppShell>
+  );
+}
+
+/**
+ * Shell for the admin area, shared by the two administrator tiers (section 9). The navigation
+ * depends on which tier is signed in — the Super Admin sees Users and the finance pages, the
+ * MSME Admin the oversight pages — so, unlike a single-role RoleShell, it waits for the session
+ * to learn the role. Super-admin-only pages are kept out of the MSME Admin's nav, and the API
+ * (and proxy) enforce the split.
+ */
+async function AdminGate({ badgesSource, children }: { badgesSource?: NavBadgesSource; children: ReactNode }) {
+  const session = await requireSession(ADMIN_ROLES);
+  return (
+    <AppShell role={session.role} badgesSource={badgesSource} userSlot={<TopBarUserInfo role={session.role} user={session} />}>
+      <SessionProvider session={session}>{children}</SessionProvider>
+    </AppShell>
+  );
+}
+
+export function AdminShell({ badgesSource, children }: { badgesSource?: NavBadgesSource; children: ReactNode }) {
+  return (
+    <Suspense fallback={<TopBar hideSignIn />}>
+      <AdminGate badgesSource={badgesSource}>{children}</AdminGate>
+    </Suspense>
   );
 }
 

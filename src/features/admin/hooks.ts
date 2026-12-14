@@ -15,6 +15,7 @@ export const adminKeys = {
   ledger: (query: RouteQueryInput<'adminLedger'>) => ['admin', 'ledger', query] as const,
   settings: ['admin', 'settings'] as const,
   auditLog: (query: RouteQueryInput<'adminAuditLog'>) => ['admin', 'audit-log', query] as const,
+  commsLog: (bookingId: string) => ['admin', 'comms-log', bookingId] as const,
 };
 
 /**
@@ -24,6 +25,14 @@ export const adminKeys = {
 const adminBookingsKey = (query: RouteQueryInput<'adminBookingsList'>) => [...bookingKeys.lists, 'admin', query] as const;
 
 export const ADMIN_PAGE_SIZE = 20;
+
+/** A booking's full communication log (section 9.4): timeline events, dispute messages and notifications, merged and timestamped. */
+export function useBookingCommsLog(bookingId: string) {
+  return useQuery({
+    queryKey: adminKeys.commsLog(bookingId),
+    queryFn: () => callApi('adminBookingCommsLog', { params: { id: bookingId } }),
+  });
+}
 
 /** The operations dashboard. Refreshed every minute: the reply timers move. */
 export function useAdminOverview() {

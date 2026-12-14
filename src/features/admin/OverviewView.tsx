@@ -23,12 +23,15 @@ import {
 import { BookingRows } from '@/features/booking/BookingRows';
 import { errorMessage } from '@/lib/forms';
 import { timeLeft } from '@/lib/format';
+import { useSession } from '@/lib/session-context';
 import { useNow } from '@/lib/use-now';
 import { useAdminOverview } from './hooks';
 import { exceptionReasons, followUps, overviewTiles, replyTimerTone } from './overview';
 
 function Overview({ data }: { data: AdminOverview }) {
   const now = useNow();
+  // Either administrator tier; the exception rows are worded the same for both.
+  const role = useSession()?.role ?? 'qci_super_admin';
   const waiting = followUps(data.counts);
   return (
     <>
@@ -65,7 +68,7 @@ function Overview({ data }: { data: AdminOverview }) {
             {data.exceptions.length ? (
               <BookingRows
                 items={data.exceptions}
-                role="admin"
+                role={role}
                 lineOf={(item) => <span className="text-bad">{exceptionReasons(item).join(' · ') || 'Needs a look'}</span>}
               />
             ) : (

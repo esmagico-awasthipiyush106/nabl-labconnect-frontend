@@ -2,7 +2,7 @@
 
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { INTAKE_CHECKS, type BookingDetail, type Report, type Role, type Sample } from '@/contract';
+import { INTAKE_CHECKS, isAdminRole, type BookingDetail, type Report, type Role, type Sample } from '@/contract';
 import {
   BookingHeader,
   BookingTestsTable,
@@ -28,6 +28,7 @@ import {
   useToast,
   type ChipTone,
 } from '@/components/ui';
+import { CommsLogPanel } from '@/features/admin/CommsLogPanel';
 import { FileRow } from '@/features/files/FileRow';
 import { FeedbackPanel, RateLab } from '@/features/disputes/DisputeDialogs';
 import { InvoicesPanel } from '@/features/payment/InvoicesPanel';
@@ -63,7 +64,12 @@ import {
 } from './labels';
 import { isJourneyAction, nextAction, stageTimes, type NextButton } from './next-action';
 
-const BACK: Record<Role, string> = { buyer: '/bookings', lab: '/lab/bookings', admin: '/admin/bookings' };
+const BACK: Record<Role, string> = {
+  buyer: '/bookings',
+  lab: '/lab/bookings',
+  qci_super_admin: '/admin/bookings',
+  msme_admin: '/admin/bookings',
+};
 
 const COUNTER_STATUS: Record<NonNullable<BookingDetail['counter']>['status'], { label: string; tone: ChipTone }> = {
   pending: { label: 'Waiting for the buyer', tone: 'warn' },
@@ -514,6 +520,7 @@ function Detail({ booking, role, notice }: { booking: BookingDetail; role: Role;
               )}
             </PanelBody>
           </Panel>
+          {isAdminRole(role) ? <CommsLogPanel bookingId={booking.id} /> : null}
         </div>
       </TwoColumn>
       {actions.dialogs}

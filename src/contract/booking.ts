@@ -45,7 +45,7 @@ import {
 import { requestFormAnswersSchema, requestFormResponseSchema } from './request-form';
 import { dispatchSchema } from './dispatch';
 import { disputeSchema, ratingSchema } from './dispute';
-import { BOOKING_STATUSES, type BookingStatus, type Role } from './enums';
+import { BOOKING_STATUSES, type BookingStatus, type BookingViewer } from './enums';
 import { fileIdsSchema } from './files';
 import { intakeChecklistSchema, intakeSchema } from './intake';
 import { paymentSummarySchema, priceBreakdownSchema, refundSummarySchema } from './payment';
@@ -245,7 +245,7 @@ export type BookingListView = (typeof BOOKING_LIST_VIEWS)[number];
  * Statuses in which a booking waits on each role. For the admin a booking also
  * needs action when it has any flag or a pending refund, whatever its status.
  */
-export const NEEDS_ACTION_STATUSES: Record<Role, readonly BookingStatus[]> = {
+export const NEEDS_ACTION_STATUSES: Record<BookingViewer, readonly BookingStatus[]> = {
   buyer: ['COUNTERED', 'ACCEPTED', 'PAID', 'DEVIATION_PENDING'],
   lab: ['REQUESTED', 'SHIPPED', 'AWAITING_DROP', 'IN_TESTING'],
   admin: ['DISPUTED'],

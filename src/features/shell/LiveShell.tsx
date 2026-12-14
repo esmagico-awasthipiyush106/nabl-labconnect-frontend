@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import type { Role } from '@/contract';
+import { isAdminRole, type Role } from '@/contract';
 import { NavBadgesProvider } from '@/components/shell';
 import { useAdminNavCounts } from '@/features/admin/hooks';
 import { useNavBadgeCounts } from '@/features/booking/hooks';
@@ -13,7 +13,7 @@ import { LiveNotifications } from '@/features/notifications/LiveNotifications';
  */
 export function LiveShell({ role, children }: { role: Role; children: ReactNode }) {
   const bookingCounts = useNavBadgeCounts(role);
-  const adminCounts = useAdminNavCounts(role === 'admin');
+  const adminCounts = useAdminNavCounts(isAdminRole(role));
   return (
     <NavBadgesProvider badges={{ ...bookingCounts, ...adminCounts }}>
       <LiveNotifications>{children}</LiveNotifications>

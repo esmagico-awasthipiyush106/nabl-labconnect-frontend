@@ -8,8 +8,13 @@ describe('requiredRole', () => {
     expect(requiredRole('/bookings')).toBe('buyer');
     expect(requiredRole('/reports')).toBe('buyer');
     expect(requiredRole('/lab/requests')).toBe('lab');
-    expect(requiredRole('/admin')).toBe('admin');
-    expect(requiredRole('/admin/audit-log')).toBe('admin');
+    // Admin area (section 9): overview, bookings and disputes are shared by both tiers; the rest is Super Admin only.
+    expect(requiredRole('/admin')).toEqual(['qci_super_admin', 'msme_admin']);
+    expect(requiredRole('/admin/bookings')).toEqual(['qci_super_admin', 'msme_admin']);
+    expect(requiredRole('/admin/disputes')).toEqual(['qci_super_admin', 'msme_admin']);
+    expect(requiredRole('/admin/users')).toEqual(['qci_super_admin']);
+    expect(requiredRole('/admin/ledger')).toEqual(['qci_super_admin']);
+    expect(requiredRole('/admin/audit-log')).toEqual(['qci_super_admin']);
   });
 
   it('lets any signed-in role open a booking', () => {

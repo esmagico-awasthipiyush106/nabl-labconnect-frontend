@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Button, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Pager, Panel, PanelBody, Select } from '@/components/ui';
 import { BookingRows } from '@/features/booking/BookingRows';
 import { errorMessage } from '@/lib/forms';
+import { useSession } from '@/lib/session-context';
 import { ADMIN_PAGE_SIZE, useAdminBookings } from './hooks';
 import { STATUS_FILTERS, bookingsHref, readStatusFilter } from './overview';
 
@@ -17,6 +18,8 @@ export function AdminBookingsView() {
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [text, setText] = useState(q);
   const list = useAdminBookings({ q: q || undefined, status: status || undefined, page, pageSize: ADMIN_PAGE_SIZE });
+  // Either administrator tier; the booking rows are worded the same for both.
+  const role = useSession()?.role ?? 'qci_super_admin';
 
   const go = (next: { q?: string; status?: string; page?: number }) =>
     router.replace(bookingsHref({ q, status, page: 1, ...next }), { scroll: false });
@@ -68,7 +71,7 @@ export function AdminBookingsView() {
           </EmptyState>
         ) : (
           <>
-            <BookingRows items={list.data.items} role="admin" />
+            <BookingRows items={list.data.items} role={role} />
             <Pager page={list.data.page} pageSize={ADMIN_PAGE_SIZE} total={list.data.total} onPage={(next) => go({ page: next })} />
           </>
         )}

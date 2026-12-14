@@ -12,6 +12,7 @@ import type {
   Role,
   RouteQueryInput,
 } from '@/contract';
+import { isAdminRole } from '@/contract';
 import type { NavBadges } from '@/components/shell';
 import { callApi } from '@/lib/api';
 import { toCreateBookingBody } from './forms';
@@ -151,7 +152,7 @@ export function useNavBadgeCounts(role: Role): NavBadges {
   const requests = useBookings({ ...COUNT_ONLY, status: 'REQUESTED' }, { enabled: role === 'lab' });
   const intake = useBookings({ ...COUNT_ONLY, status: 'PAID,SHIPPED,AWAITING_DROP' }, { enabled: role === 'lab' });
   const testing = useBookings({ ...COUNT_ONLY, status: 'IN_TESTING' }, { enabled: role === 'lab' });
-  const disputes = useBookings({ ...COUNT_ONLY, status: 'DISPUTED' }, { enabled: role === 'admin' });
+  const disputes = useBookings({ ...COUNT_ONLY, status: 'DISPUTED' }, { enabled: isAdminRole(role) });
   if (role === 'buyer') return { '/bookings': buyer.data?.viewCounts.needs_action };
   if (role === 'lab') {
     return {

@@ -6,8 +6,41 @@
  * The Prisma schema must use exactly these values. Change them here first.
  */
 
-export const ROLES = ['buyer', 'lab', 'admin'] as const;
+/**
+ * Platform roles. `buyer` and `lab` are organisation-scoped; the two administrator
+ * tiers are QCI / MSME staff with no organisation (`orgId` null). Section 9.1–9.2
+ * split the former single `admin` role into:
+ *   - `qci_super_admin`: overall platform control — user & role management, settings,
+ *     finances and lab accreditation. Existing `admin` users migrate here.
+ *   - `msme_admin`: an oversight tier — monitors bookings & disputes and may act on
+ *     them (cancel, clear flags, close), but not finances, settings, lab
+ *     accreditation or user management.
+ * Super Admin's reach is a superset of MSME Admin's. On a booking's timeline both
+ * tiers act as the `admin` actor (see `TRANSITION_ACTORS`).
+ */
+export const ROLES = ['buyer', 'lab', 'qci_super_admin', 'msme_admin'] as const;
 export type Role = (typeof ROLES)[number];
+
+/** The two administrator tiers (section 9). Both have no organisation. */
+export const ADMIN_ROLES = ['qci_super_admin', 'msme_admin'] as const satisfies readonly Role[];
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+/** Whether a role is one of the administrator tiers. */
+export function isAdminRole(role: Role): role is AdminRole {
+  return role === 'qci_super_admin' || role === 'msme_admin';
+}
+
+/**
+ * The perspective a booking is shown — and its allowed actions, pricing and list
+ * views computed — from. Both administrator tiers collapse to `admin`: those rules
+ * are identical for either (section 9). Mirrors `TRANSITION_ACTORS` without `system`.
+ */
+export type BookingViewer = 'buyer' | 'lab' | 'admin';
+
+/** How a role sees a booking: both administrator tiers view it as `admin`. */
+export function viewerOf(role: Role): BookingViewer {
+  return isAdminRole(role) ? 'admin' : role;
+}
 
 export const ORG_TYPES = ['buyer', 'lab'] as const;
 export type OrgType = (typeof ORG_TYPES)[number];

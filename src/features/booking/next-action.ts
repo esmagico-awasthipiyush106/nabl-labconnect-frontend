@@ -4,6 +4,7 @@
  * (`nextBox`, `nextLine`), adjusted to PLAN section 1, and every button is shown only when the
  * API's `allowedActions` permits its action.
  */
+import { isAdminRole } from '@/contract';
 import type { BookingAction, BookingDetail, BookingListItem, Role } from '@/contract';
 import { BOOKING_STATUS_META, isExitStatus, type NextActionTone } from '@/components/booking';
 import type { IconName } from '@/components/ui';
@@ -186,7 +187,7 @@ function exitAction(booking: BookingDetail, role: Role): Omit<NextAction, 'butto
   if (role === 'buyer' && (booking.status === 'EXPIRED' || booking.status === 'REJECTED')) {
     buttons.push({ action: 'alternatives', label: 'See other labs for these tests', variant: 'primary' });
   }
-  if (role === 'admin') buttons.push({ action: 'process_refund', label: 'Process refund', variant: 'primary' });
+  if (isAdminRole(role)) buttons.push({ action: 'process_refund', label: 'Process refund', variant: 'primary' });
   return {
     tone: 'bad',
     title: BOOKING_STATUS_META[booking.status].label,

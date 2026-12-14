@@ -48,11 +48,13 @@ export const getSession = cache(async (): Promise<Session | null> => {
 
 /**
  * The session of a page that needs one. Nobody signed in: redirects to the login page.
- * Signed in with another role than `role`: redirects to that user's own home.
+ * Signed in with a role other than `role` (or outside the `role` list): redirects to that
+ * user's own home. The admin area passes both administrator tiers.
  */
-export async function requireSession(role?: Role): Promise<Session> {
+export async function requireSession(role?: Role | readonly Role[]): Promise<Session> {
   const session = await getSession();
   if (!session) redirect(LOGIN_PATH);
-  if (role && session.role !== role) redirect(ROLE_HOME[session.role]);
+  const allowed = role === undefined || (Array.isArray(role) ? role.includes(session.role) : session.role === role);
+  if (!allowed) redirect(ROLE_HOME[session.role]);
   return session;
 }
