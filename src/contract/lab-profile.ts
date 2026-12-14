@@ -70,6 +70,18 @@ export const sampleFieldRulesSchema = z.object({
 });
 export type SampleFieldRules = z.infer<typeof sampleFieldRulesSchema>;
 
+/**
+ * NABL enhancements §4.6: the lab's own code at the front of a generated sample id, e.g. "SIGMA" →
+ * `SIGMA/26/24811-1` (otherwise the capitals of the lab's name are used). The lab may still type a
+ * different id for any sample at intake. Null clears it.
+ */
+export const sampleRefPrefixSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(16)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9.-]*$/, 'Use letters, digits, . or -');
+
 /** `GET /lab/profile` response; also returned by `PATCH /lab/profile` and `PUT /lab/request-form/settings`. */
 export const labProfileSchema = z.object({
   id: idSchema,
@@ -87,6 +99,8 @@ export const labProfileSchema = z.object({
   receivingHours: z.string(),
   acceptingBookings: z.boolean(),
   sampleFieldRules: sampleFieldRulesSchema,
+  /** The lab's own prefix for generated sample ids (§4.6); null uses the capitals of the lab's name. */
+  sampleRefPrefix: z.string().nullable(),
   /**
    * The materials of the lab's active tests, plus any with a saved form but no active test, in the
    * order the lab added them. Each has its own request form; a new material starts on the default
@@ -115,6 +129,7 @@ export const updateLabProfileBodySchema = z
     lng: lngSchema.nullable(),
     receivingHours: shortTextSchema,
     acceptingBookings: z.boolean(),
+    sampleRefPrefix: sampleRefPrefixSchema.nullable(),
   })
   .partial()
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Send at least one field' });

@@ -21,9 +21,11 @@ export interface LabDetailsFormValues {
   lat: string;
   lng: string;
   receivingHours: string;
+  /** The lab's own prefix for generated sample ids (§4.6); empty uses the lab name's capitals. */
+  sampleRefPrefix: string;
 }
 
-export const LAB_DETAILS_FIELDS = ['address', 'city', 'pincode', 'lat', 'lng', 'receivingHours'] as const;
+export const LAB_DETAILS_FIELDS = ['address', 'city', 'pincode', 'lat', 'lng', 'receivingHours', 'sampleRefPrefix'] as const;
 
 export function labDetailsDefaults(profile: LabProfile): LabDetailsFormValues {
   return {
@@ -33,6 +35,7 @@ export function labDetailsDefaults(profile: LabProfile): LabDetailsFormValues {
     lat: profile.lat === null ? '' : String(profile.lat),
     lng: profile.lng === null ? '' : String(profile.lng),
     receivingHours: profile.receivingHours,
+    sampleRefPrefix: profile.sampleRefPrefix ?? '',
   };
 }
 
@@ -44,6 +47,7 @@ export function toLabDetailsBody(values: LabDetailsFormValues) {
     lat: numberOrUndefined(values.lat) ?? null,
     lng: numberOrUndefined(values.lng) ?? null,
     receivingHours: values.receivingHours,
+    sampleRefPrefix: values.sampleRefPrefix.trim() || null,
   };
 }
 

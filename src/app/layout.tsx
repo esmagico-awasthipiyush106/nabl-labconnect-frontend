@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Sans } from 'next/font/google';
 import { ToastProvider } from '@/components/ui';
+import { FilePreviewProvider } from '@/features/files/FilePreview';
 import { QueryProvider } from '@/lib/query-provider';
 import { THEME_INIT_SCRIPT } from '@/lib/theme-init';
 import './globals.css';
@@ -33,7 +34,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       </head>
       <body>
         <QueryProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            <FilePreviewProvider>{children}</FilePreviewProvider>
+          </ToastProvider>
         </QueryProvider>
       </body>
     </html>

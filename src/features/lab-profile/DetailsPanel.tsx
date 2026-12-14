@@ -112,6 +112,15 @@ function EditDetailsModal({ profile, onClose }: { profile: LabProfile; onClose: 
         >
           <Input placeholder="Mon to Sat, 9:30 am to 6 pm" {...register('receivingHours')} />
         </Field>
+        <Field
+          label="Sample ID prefix"
+          optional
+          className="col-span-full"
+          hint="Your own code at the front of generated sample ids, e.g. SIGMA → SIGMA/26/24811-1. Leave blank to use your lab name’s capitals. You can still type a different id for any sample at intake."
+          error={errors.sampleRefPrefix?.message}
+        >
+          <Input placeholder="SIGMA" maxLength={16} {...register('sampleRefPrefix')} />
+        </Field>
       </FieldGrid>
       <p className="mt-3 text-[13px] text-muted">
         Coordinates let buyers see how far the lab is from their site. The lab name and accreditation are changed by
@@ -156,6 +165,7 @@ export function DetailsPanel({ profile }: { profile: LabProfile }) {
               value: profile.lat !== null && profile.lng !== null ? `${profile.lat}, ${profile.lng}` : 'Not set',
             },
             { label: 'Receiving hours', value: profile.receivingHours || 'Not published' },
+            { label: 'Sample ID prefix', value: profile.sampleRefPrefix ?? 'From lab name' },
             {
               label: 'Accreditation',
               value: `${profile.nablCertNo}, valid till ${formatDate(profile.validTo)}`,

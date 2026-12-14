@@ -4,8 +4,8 @@ import { Button, Icon } from '@/components/ui';
 import type { OpenMode } from './hooks';
 
 /**
- * View (in a new tab) and Download buttons for one stored file. `name` goes into the buttons'
- * accessible names ("View report.pdf"); `busy(mode)` says which one is opening.
+ * View (in the in-page preview, §5.2) and Download buttons for one stored file. `name` goes into the
+ * buttons' accessible names ("View report.pdf"); `busy(mode)` says which one is downloading.
  */
 export function OpenButtons({
   name,

@@ -146,11 +146,17 @@ describe('lab test form', () => {
 });
 
 describe('lab details form', () => {
-  const details = { address: 'Plot 214, Naroda GIDC', city: 'Ahmedabad', pincode: '382330', lat: '', lng: '', receivingHours: 'Mon to Sat' };
+  const details = { address: 'Plot 214, Naroda GIDC', city: 'Ahmedabad', pincode: '382330', lat: '', lng: '', receivingHours: 'Mon to Sat', sampleRefPrefix: '' };
 
   it('sends empty coordinates as null, typed ones as numbers', async () => {
     expect((await resolve(labDetailsResolver, details)).values).toMatchObject({ lat: null, lng: null });
     expect((await resolve(labDetailsResolver, { ...details, lat: '23.07', lng: '72.66' })).values).toMatchObject({ lat: 23.07, lng: 72.66 });
+  });
+
+  it('keeps the sample id prefix, clears it when blank, and validates it (§4.6)', async () => {
+    expect((await resolve(labDetailsResolver, details)).values).toMatchObject({ sampleRefPrefix: null });
+    expect((await resolve(labDetailsResolver, { ...details, sampleRefPrefix: 'SIGMA' })).values).toMatchObject({ sampleRefPrefix: 'SIGMA' });
+    expect(message((await resolve(labDetailsResolver, { ...details, sampleRefPrefix: 'bad prefix!' })).errors, 'sampleRefPrefix')).toBeTruthy();
   });
 
   it('shows field messages', async () => {
