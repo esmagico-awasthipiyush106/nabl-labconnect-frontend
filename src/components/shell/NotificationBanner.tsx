@@ -22,7 +22,7 @@ export function NotificationBanner() {
   const extra = unread.length - shown.length;
 
   return (
-    <aside aria-label="Recent notifications" className="border-b border-line bg-accent-soft text-accent-ink">
+    <aside aria-label="Recent notifications" className="border-b border-line bg-accent-soft text-ink">
       <div className="flex flex-col gap-1 px-[clamp(12px,2.5vw,24px)] py-2">
         {shown.map((note) => (
           <div key={note.id} className="flex items-start gap-[10px] text-[14px]">
