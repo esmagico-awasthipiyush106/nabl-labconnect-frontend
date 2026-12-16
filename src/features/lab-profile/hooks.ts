@@ -6,11 +6,9 @@ import type {
   SetLabBankAccountBody,
   SetLabHolidaysBody,
   SampleFieldRules,
-  SetRequestFormSettingsBody,
   UpdateLabProfileBody,
   UpdateLabTestBody,
 } from '@/contract';
-import { uploadFile } from '@/features/files/hooks';
 import { callApi } from '@/lib/api';
 
 const keys = {
@@ -33,22 +31,6 @@ export function useUpdateLabProfile() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: UpdateLabProfileBody) => callApi('labProfileUpdate', { body }),
-    onSuccess: (profile) => queryClient.setQueryData(keys.profile, profile),
-  });
-}
-
-/** Each material's request form: what buyers fill in and its questions. `pdfs` are new PDFs by material name, uploaded first. */
-export function useSetRequestFormSettings() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ body, pdfs = {} }: { body: SetRequestFormSettingsBody; pdfs?: Readonly<Record<string, File>> }) => {
-      const materials = [];
-      for (const material of body.materials) {
-        const file = pdfs[material.material];
-        materials.push(file ? { ...material, pdfFileId: (await uploadFile('request_form_template', file)).id } : material);
-      }
-      return callApi('labRequestFormSettingsSet', { body: { materials } });
-    },
     onSuccess: (profile) => queryClient.setQueryData(keys.profile, profile),
   });
 }

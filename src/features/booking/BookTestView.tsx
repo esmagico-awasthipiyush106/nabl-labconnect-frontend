@@ -207,7 +207,7 @@ function BookingForm({
   const autoSave = useAutoSave({
     kind: 'booking_request',
     scopeId: lab.id,
-    data: toBookingDraftData(allValues, offers),
+    data: toBookingDraftData(allValues),
     enabled: !create.isPending && !create.isSuccess,
   });
   const discard = useDiscardDraft('booking_request', lab.id);
@@ -216,10 +216,11 @@ function BookingForm({
       onSuccess: () => {
         // The draft's uploads go with it.
         const { samples, documents } = getValues();
-        for (const file of [...samples.flatMap((sample) => sample.requestForm.files), ...documents]) discardUpload(file.id);
+        const formFiles = samples.flatMap((sample) => Object.values(sample.testForms).flatMap((entry) => entry.files));
+        for (const file of [...formFiles, ...documents]) discardUpload(file.id);
         const empty = fresh();
         reset(empty);
-        autoSave.rebase(toBookingDraftData(empty, offers));
+        autoSave.rebase(toBookingDraftData(empty));
         setRestored(null);
         setOpenSample(nextToFill(-1));
       },

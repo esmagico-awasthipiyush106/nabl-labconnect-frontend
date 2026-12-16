@@ -172,7 +172,7 @@ function LabPage({ lab, initialIds }: { lab: LabDetail; initialIds: readonly str
                 { label: 'Sample delivery', value: 'You send the sample: drop it in person or use your own courier.' },
                 {
                   label: 'Request form',
-                  value: requestFormSummary(lab.materialForms),
+                  value: requestFormSummary(lab.tests),
                 },
               ]}
             />
@@ -183,18 +183,19 @@ function LabPage({ lab, initialIds }: { lab: LabDetail; initialIds: readonly str
   );
 }
 
-/** How the lab takes its request forms, in one line for "About this lab". */
-function requestFormSummary(forms: LabDetail['materialForms']): string {
-  const online = forms.some((form) => form.onlineForm);
-  const pdf = forms.some((form) => form.requestForm);
-  if (!online && !pdf) return 'No separate form needed.';
+/** How the lab takes its request forms, in one line for "About this lab" (feedback B1.1: per test). */
+function requestFormSummary(tests: LabDetail['tests']): string {
+  const forms = tests.flatMap((test) => (test.requestForm ? [test.requestForm] : []));
+  if (forms.length === 0) return 'No separate form needed.';
+  const online = forms.some((form) => form.mode !== 'pdf');
+  const pdf = forms.some((form) => form.mode !== 'form');
   const how =
     online && pdf
-      ? 'You fill in the lab’s request form online or upload its PDF filled in'
+      ? 'You fill in the test’s request form online or upload its PDF filled in'
       : online
-        ? 'You fill in the lab’s request form online'
-        : 'You download the lab’s test request form, fill it in and upload it';
-  return forms.length > 1 ? `${how} while booking, one for each material you send.` : `${how} while booking.`;
+        ? 'You fill in the test’s request form online'
+        : 'You download the test’s request form, fill it in and upload it';
+  return `${how} while booking, for each test that needs one.`;
 }
 
 /** The lab page: header, status banner, the tests with selection, and "About this lab". */

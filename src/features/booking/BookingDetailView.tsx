@@ -133,7 +133,7 @@ function SampleBlock({ booking, sample, role }: { booking: BookingDetail; sample
     booking.reports.find((r) => r.sampleId === sample.id && r.status === 'released') ??
     booking.reports.find((r) => r.sampleId === sample.id && r.status === 'draft') ??
     null;
-  const form = sample.requestForm;
+  const requestForms = sample.requestForms.filter((form) => form.responses || form.files.length > 0);
   const failed = sample.intake?.checklist
     ? INTAKE_CHECKS.filter((check) => sample.intake?.checklist?.[check] === false).map((check) => INTAKE_PROBLEM_LABEL[check])
     : [];
@@ -192,9 +192,9 @@ function SampleBlock({ booking, sample, role }: { booking: BookingDetail; sample
         />
       </div>
       <BookingTestsTable lines={lines} />
-      {form && (form.responses || form.files.length) ? (
-        <div className="grid gap-2 px-[18px] py-3">
-          <h4 className="text-[14px] font-semibold">Request form · {form.material}</h4>
+      {requestForms.map((form) => (
+        <div key={form.scopeLineId} className="grid gap-2 px-[18px] py-3">
+          <h4 className="text-[14px] font-semibold">Request form · {form.parameter}</h4>
           {form.responses ? (
             <KeyValue
               small
@@ -209,7 +209,7 @@ function SampleBlock({ booking, sample, role }: { booking: BookingDetail; sample
             <FileRow key={file.id} file={file} label="Filled request form" />
           ))}
         </div>
-      ) : null}
+      ))}
     </section>
   );
 }
@@ -350,7 +350,7 @@ function PaymentPanel({ booking, role }: { booking: BookingDetail; role: Role })
 
 function FilesPanel({ booking }: { booking: BookingDetail }) {
   const photos = booking.intake?.photos ?? [];
-  const filled = booking.samples.flatMap((sample) => (sample.requestForm?.files ?? []).map((file) => ({ file, sample })));
+  const filled = booking.samples.flatMap((sample) => sample.requestForms.flatMap((form) => form.files.map((file) => ({ file, sample }))));
   const count = filled.length + booking.documents.length + photos.length;
   return (
     <Panel>

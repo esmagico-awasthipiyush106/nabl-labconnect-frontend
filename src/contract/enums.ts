@@ -167,12 +167,13 @@ export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export const FILE_KINDS = [...ATTACHMENT_KINDS, 'report_pdf', 'lab_application_template'] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
-export const ATTACHMENT_OWNER_TYPES = ['lab_application', 'lab_site', 'booking', 'intake'] as const;
+export const ATTACHMENT_OWNER_TYPES = ['lab_application', 'lab_site', 'scope_line', 'booking', 'intake'] as const;
 export type AttachmentOwnerType = (typeof ATTACHMENT_OWNER_TYPES)[number];
 
 /**
- * What a lab's buyers fill in with a booking: its PDF request form, its online
- * form, or either one (`both`). `pdf` is the default.
+ * What a lab's buyers fill in with a booking for a test (configured per test under Edit Test):
+ * the lab's PDF request form (downloaded, filled and re-uploaded), its online form, or either one
+ * (`both`). `pdf` is the default.
  */
 export const REQUEST_FORM_MODES = ['pdf', 'form', 'both'] as const;
 export type RequestFormMode = (typeof REQUEST_FORM_MODES)[number];

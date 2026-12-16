@@ -53,6 +53,8 @@ describe('lab test form', () => {
       isActive: true,
       isAccredited: true,
       accreditationDeclared: true,
+      // The modal injects the test's request form; the create schema defaults it to null.
+      requestForm: null,
     });
   });
 
@@ -111,6 +113,7 @@ describe('lab test form', () => {
       isActive: false,
       isAccredited: true,
       nablProduct,
+      requestForm: null,
     };
     const defaults = labTestDefaults(saved);
     expect(defaults).toMatchObject({ nablProductId: '1403', pricePaise: '1200.50', tatDays: '3', minQty: '', isActive: false, isAccredited: 'true', accreditationDeclared: false });

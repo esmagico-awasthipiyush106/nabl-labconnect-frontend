@@ -1,13 +1,13 @@
 'use client';
 
 import { Controller, useFieldArray, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
-import { MAX_REQUEST_FORM_PDFS, MAX_SAMPLES_PER_BOOKING, type CreateBookingBody, type SampleFieldRules } from '@/contract';
+import { MAX_REQUEST_FORM_PDFS, MAX_SAMPLES_PER_BOOKING, type CreateBookingBody, type LabDetailTest, type SampleFieldRules } from '@/contract';
 import { AccordionItem, Button, Checkbox, Chip, Field, FieldGrid, FormError, Icon, Input, SegmentedControl, Select } from '@/components/ui';
 import { FileRow } from '@/features/files/FileRow';
 import { UploadedFileList } from '@/features/files/UploadedFiles';
 import { RequestFormFields } from '@/features/request-form/RequestFormFields';
 import { formatINR, plural } from '@/lib/format';
-import { blankSample, needsRequestForm, requestFormMethodOf, sampleErrors, type BookingFormValues, type MaterialOffer } from './forms';
+import { blankSample, blankTestForm, sampleErrors, testFormFields, testFormMethodOf, testOffersForm, type BookingFormValues, type MaterialOffer } from './forms';
 
 type FormControl = Control<BookingFormValues, unknown, CreateBookingBody>;
 type SampleErrors = NonNullable<FieldErrors<BookingFormValues>['samples']>[number];
@@ -140,21 +140,24 @@ function SampleForm({
 }) {
   const sample = useWatch({ control, name: `samples.${index}` });
   const offer = offers.find((candidate) => candidate.key === sample?.material);
-  const method = requestFormMethodOf(offer, sample?.requestForm.method ?? 'form');
-  const answerErrors = (errors?.requestForm?.answers ?? {}) as Record<string, { message?: string } | undefined>;
   const label = (key: 'grade' | 'quantity', text: string) => ({ label: text, optional: rules[key] !== 'required' });
 
-  // A new product: its own tests and its own request form, so both start empty.
+  // A new product: its own tests and its own request forms, so all start empty.
   const pickProduct = (key: string) => {
-    const next = offers.find((candidate) => candidate.key === key);
     setValue(`samples.${index}.material`, key);
     setValue(`samples.${index}.testIds`, []);
-    setValue(`samples.${index}.requestForm`, blankSample(next).requestForm);
+    setValue(`samples.${index}.testForms`, {});
   };
   const toggleTest = (id: string) => {
     const ids = sample?.testIds ?? [];
-    setValue(`samples.${index}.testIds`, ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id], { shouldValidate: Boolean(errors?.testIds) });
+    const on = ids.includes(id);
+    setValue(`samples.${index}.testIds`, on ? ids.filter((x) => x !== id) : [...ids, id], { shouldValidate: Boolean(errors?.testIds) });
+    // Start a blank request-form entry for a newly chosen test that offers one.
+    const test = offer?.tests.find((candidate) => candidate.id === id);
+    if (!on && test?.requestForm && !sample?.testForms?.[id]) setValue(`samples.${index}.testForms.${id}`, blankTestForm(test));
   };
+  // The chosen tests that ask the buyer for a request form (feedback B1.1).
+  const formTests = (offer?.tests ?? []).filter((test) => (sample?.testIds.includes(test.id) ?? false) && testOffersForm(test));
 
   return (
     <div className="grid gap-[14px]">
@@ -208,71 +211,114 @@ function SampleForm({
           <FormError className="mt-0">{errors?.testIds?.message ?? null}</FormError>
         </fieldset>
       ) : null}
-      {offer && needsRequestForm(offer) ? (
-        <div className="grid gap-[14px] border-t border-line pt-[14px]">
-          <h4 className="m-0 text-[15px] font-semibold">Test request form</h4>
-          {offer.pdf && offer.formFields ? (
-            <Field label="How to send it" hint={`${labName} takes either one.`}>
-              <Controller
-                control={control}
-                name={`samples.${index}.requestForm.method`}
-                render={({ field }) => (
-                  <SegmentedControl
-                    options={[
-                      { value: 'form', label: 'Fill in online' },
-                      { value: 'pdf', label: 'Upload filled PDF' },
-                    ]}
-                    value={field.value}
-                    onChange={field.onChange}
-                  />
-                )}
+      {formTests.length > 0 ? (
+        <div className="grid gap-[16px] border-t border-line pt-[14px]">
+          <h4 className="m-0 text-[15px] font-semibold">Test request forms</h4>
+          <p className="m-0 text-[13px] text-muted">{labName} asks for a request form for {plural(formTests.length, 'of your chosen test')}.</p>
+          {formTests.map((test) => (
+            <TestRequestForm
+              key={test.id}
+              control={control}
+              index={index}
+              test={test}
+              errors={errors?.testForms?.[test.id] as { files?: { message?: string }; answers?: Record<string, { message?: string } | undefined> } | undefined}
+              labName={labName}
+              disabled={disabled}
+              onUploading={onUploading}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** One chosen test's request form on a sample (feedback B1.1): the online form, the filled PDF, or a choice of both. */
+function TestRequestForm({
+  control,
+  index,
+  test,
+  errors,
+  labName,
+  disabled,
+  onUploading,
+}: {
+  control: FormControl;
+  index: number;
+  test: LabDetailTest;
+  errors: { files?: { message?: string }; answers?: Record<string, { message?: string } | undefined> } | undefined;
+  labName: string;
+  disabled: boolean;
+  onUploading: (uploading: boolean) => void;
+}) {
+  const chosen = useWatch({ control, name: `samples.${index}.testForms.${test.id}.method` }) ?? 'form';
+  const method = testFormMethodOf(test, chosen);
+  const fields = testFormFields(test);
+  const templates = test.requestForm?.templates ?? [];
+  const answerErrors = errors?.answers ?? {};
+  return (
+    <div className="grid gap-[12px] rounded-lg border border-line p-[14px]">
+      <div className="text-[14px] font-medium">{test.parameter}</div>
+      {method === null ? null : test.requestForm && test.requestForm.mode === 'both' ? (
+        <Field label="How to send it" hint={`${labName} takes either one.`}>
+          <Controller
+            control={control}
+            name={`samples.${index}.testForms.${test.id}.method`}
+            render={({ field }) => (
+              <SegmentedControl
+                options={[
+                  { value: 'form', label: 'Fill in online' },
+                  { value: 'pdf', label: 'Upload filled PDF' },
+                ]}
+                value={field.value ?? 'form'}
+                onChange={field.onChange}
               />
-            </Field>
-          ) : null}
-          {method === 'form' && offer.formFields ? (
+            )}
+          />
+        </Field>
+      ) : null}
+      {method === 'form' && fields.length > 0 ? (
+        <Controller
+          control={control}
+          name={`samples.${index}.testForms.${test.id}.answers`}
+          render={({ field }) => (
+            <RequestFormFields
+              fields={fields}
+              value={field.value ?? {}}
+              onChange={field.onChange}
+              errors={Object.fromEntries(Object.entries(answerErrors).map(([id, e]) => [id, e?.message]))}
+              disabled={disabled}
+            />
+          )}
+        />
+      ) : null}
+      {method === 'pdf' ? (
+        <>
+          <p className="m-0 text-[14px] text-muted">
+            Download {templates.length > 1 ? "the lab's request forms" : "the lab's request form"}, fill {templates.length > 1 ? 'them' : 'it'} in for this
+            sample, and upload the filled {plural(templates.length || 1, 'copy')} (up to {MAX_REQUEST_FORM_PDFS}).
+          </p>
+          {templates.map((pdf) => (
+            <FileRow key={pdf.id} file={pdf} label="The lab’s request form" />
+          ))}
+          <Field label="Filled request form" error={errors?.files?.message}>
             <Controller
               control={control}
-              name={`samples.${index}.requestForm.answers`}
+              name={`samples.${index}.testForms.${test.id}.files`}
               render={({ field }) => (
-                <RequestFormFields
-                  fields={offer.formFields!}
-                  value={field.value}
+                <UploadedFileList
+                  kind="test_request_form"
+                  value={field.value ?? []}
                   onChange={field.onChange}
-                  errors={Object.fromEntries(Object.entries(answerErrors).map(([id, e]) => [id, e?.message]))}
+                  kinds={['pdf']}
+                  maxFiles={MAX_REQUEST_FORM_PDFS}
                   disabled={disabled}
+                  onUploading={onUploading}
                 />
               )}
             />
-          ) : null}
-          {method === 'pdf' && offer.pdf ? (
-            <>
-              <p className="m-0 text-[14px] text-muted">
-                {labName} uses its own test request form for {offer.name}. Download it, fill it in for this sample, and upload
-                the filled copy (up to {MAX_REQUEST_FORM_PDFS} files).
-              </p>
-              <FileRow file={offer.pdf} label="The lab’s request form" />
-              <Field label="Filled request form" error={errors?.requestForm?.files?.message}>
-                <Controller
-                  control={control}
-                  name={`samples.${index}.requestForm.files`}
-                  render={({ field }) => (
-                    <UploadedFileList
-                      kind="test_request_form"
-                      value={field.value}
-                      onChange={field.onChange}
-                      kinds={['pdf']}
-                      maxFiles={MAX_REQUEST_FORM_PDFS}
-                      disabled={disabled}
-                      onUploading={onUploading}
-                    />
-                  )}
-                />
-              </Field>
-            </>
-          ) : null}
-          {/* A message from the API about the answers as a whole. */}
-          <FormError className="mt-0">{(errors?.requestForm?.answers as { message?: string } | undefined)?.message ?? null}</FormError>
-        </div>
+          </Field>
+        </>
       ) : null}
     </div>
   );

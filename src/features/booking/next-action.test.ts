@@ -68,7 +68,7 @@ function sample(n: number, seq: number, name: string, status: BookingStatus): Bo
     rejectNote: null,
     testsPaise: 85000,
     totalPaise: 103309,
-    requestForm: null,
+    requestForms: [],
     labSampleId: null,
     intake: null,
   };

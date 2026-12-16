@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import type { LabTest, NablProduct } from '@/contract';
+import { FORM_FIELD_TYPES, isChoiceField, MAX_TEST_TEMPLATE_PDFS, testRequestFormInputSchema, type LabTest, type NablProduct } from '@/contract';
 import {
   Banner,
   Button,
@@ -19,6 +19,7 @@ import {
   Pager,
   Panel,
   PanelHeader,
+  SegmentedControl,
   Select,
   Table,
   Td,
@@ -26,17 +27,141 @@ import {
   Th,
   useToast,
 } from '@/components/ui';
-import { applyApiError, errorMessage } from '@/lib/forms';
+import { UploadedFileList } from '@/features/files/UploadedFiles';
+import { applyApiError, checkBody, errorMessage } from '@/lib/forms';
 import { formatINR, plural } from '@/lib/format';
 import { LAB_TEST_FIELDS, labTestDefaults, labTestResolver, labTestUpdateResolver } from './forms';
 import { type SaveLabTestInput, TESTS_PAGE_SIZE, useDeleteLabTest, useLabTests, useSaveLabTest, useUnclassifiedTestCount } from './hooks';
 import { NablProductPicker, nablProductPath } from './NablProductPicker';
+import {
+  FIELD_TYPE_LABEL,
+  newQuestion,
+  REQUEST_FORM_MODE_CHOICE,
+  testFormDefaults,
+  toTestRequestFormInput,
+  type QuestionValues,
+  type TestFormValues,
+} from './request-form';
+
+/** The questions of a test's online request form: add, edit, reorder and remove (feedback B1.1). */
+function TrfQuestions({ questions, onChange, disabled }: { questions: QuestionValues[]; onChange: (next: QuestionValues[]) => void; disabled: boolean }) {
+  const update = (index: number, patch: Partial<QuestionValues>) => onChange(questions.map((q, i) => (i === index ? { ...q, ...patch } : q)));
+  const move = (index: number, to: number) => {
+    if (to < 0 || to >= questions.length) return;
+    const next = [...questions];
+    [next[index], next[to]] = [next[to]!, next[index]!];
+    onChange(next);
+  };
+  return (
+    <section className="grid gap-[12px]">
+      <h4 className="text-[15px] font-semibold">Online form questions</h4>
+      <ol className="grid gap-[12px]">
+        {questions.map((q, index) => (
+          <li key={q.fieldId} className="rounded-lg border border-line p-[14px]">
+            <FieldGrid>
+              <Field label={`Question ${index + 1}`}>
+                <Input placeholder="e.g. Purchase order number" disabled={disabled} value={q.label} onChange={(e) => update(index, { label: e.target.value })} />
+              </Field>
+              <Field label="Answer type">
+                <Select disabled={disabled} value={q.type} onChange={(e) => update(index, { type: e.target.value as QuestionValues['type'] })}>
+                  {FORM_FIELD_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {FIELD_TYPE_LABEL[t]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {isChoiceField(q.type) ? (
+                <Field label="Options" hint="One per line." className="col-span-full">
+                  <Textarea rows={3} disabled={disabled} value={q.optionsText} onChange={(e) => update(index, { optionsText: e.target.value })} />
+                </Field>
+              ) : null}
+              <Field label="Help text" optional className="col-span-full">
+                <Input placeholder="Shown under the question" disabled={disabled} value={q.help} onChange={(e) => update(index, { help: e.target.value })} />
+              </Field>
+              <div className="col-span-full flex flex-wrap items-center gap-[8px]">
+                <Checkbox className="flex-1" disabled={disabled} checked={q.required} onChange={(e) => update(index, { required: e.target.checked })}>
+                  Required
+                </Checkbox>
+                <Button size="sm" disabled={disabled || index === 0} onClick={() => move(index, index - 1)}>
+                  Move up
+                </Button>
+                <Button size="sm" disabled={disabled || index === questions.length - 1} onClick={() => move(index, index + 1)}>
+                  Move down
+                </Button>
+                <Button size="sm" variant="danger" disabled={disabled} onClick={() => onChange(questions.filter((_, i) => i !== index))}>
+                  Remove
+                </Button>
+              </div>
+            </FieldGrid>
+          </li>
+        ))}
+      </ol>
+      <div>
+        <Button disabled={disabled} onClick={() => onChange([...questions, newQuestion(questions)])}>
+          Add question
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * A test's request form, edited inside the Edit Test modal (feedback B1.1/B1.2): its mode (none, a PDF
+ * to download/fill/re-upload, an online form, or both), its template PDFs and its online questions.
+ */
+function TestRequestFormEditor({ value, onChange, error, disabled, onUploading }: {
+  value: TestFormValues;
+  onChange: (next: TestFormValues) => void;
+  error: string | null;
+  disabled: boolean;
+  onUploading: (uploading: boolean) => void;
+}) {
+  return (
+    <section className="col-span-full grid gap-[14px] border-t border-line pt-[16px]">
+      <div>
+        <h3 className="text-[15px] font-semibold">Test request form</h3>
+        <p className="text-[13px] text-muted">
+          What buyers fill in for this test with a booking. Upload one or more PDFs they download and re-upload filled, build an
+          online form, or both.
+        </p>
+      </div>
+      <Field label="Buyers fill in">
+        <SegmentedControl options={REQUEST_FORM_MODE_CHOICE} value={value.mode} onChange={(mode) => onChange({ ...value, mode })} />
+      </Field>
+      {value.mode === 'pdf' || value.mode === 'both' ? (
+        <Field
+          label="Request form PDFs"
+          hint={`Buyers download these, fill them in and upload the filled copies (up to ${MAX_TEST_TEMPLATE_PDFS}).`}
+        >
+          <UploadedFileList
+            kind="request_form_template"
+            value={value.templates}
+            onChange={(templates) => onChange({ ...value, templates })}
+            kinds={['pdf']}
+            maxFiles={MAX_TEST_TEMPLATE_PDFS}
+            disabled={disabled}
+            onUploading={onUploading}
+          />
+        </Field>
+      ) : null}
+      {value.mode === 'form' || value.mode === 'both' ? (
+        <TrfQuestions questions={value.questions} onChange={(questions) => onChange({ ...value, questions })} disabled={disabled} />
+      ) : null}
+      <FormError className="mt-0">{error}</FormError>
+    </section>
+  );
+}
 
 function TestModal({ test, onClose }: { test?: LabTest; onClose: () => void }) {
   const { toast } = useToast();
   const save = useSaveLabTest();
   const [formError, setFormError] = useState<string | null>(null);
   const [product, setProduct] = useState<NablProduct | null>(test?.nablProduct ?? null);
+  const [trf, setTrf] = useState<TestFormValues>(() => testFormDefaults(test));
+  const [trfError, setTrfError] = useState<string | null>(null);
+  const [uploads, setUploads] = useState(0);
+  const onUploading = (uploading: boolean) => setUploads((n) => n + (uploading ? 1 : -1));
   const {
     register,
     handleSubmit,
@@ -50,8 +175,19 @@ function TestModal({ test, onClose }: { test?: LabTest; onClose: () => void }) {
   const needsDeclaration = !test || (accredited !== '' && (accredited === 'true') !== test.isAccredited);
 
   // The resolver has already turned the inputs into the request body (create or update).
-  const submit = handleSubmit((body) => {
+  const submit = handleSubmit((base) => {
     setFormError(null);
+    setTrfError(null);
+    const requestForm = toTestRequestFormInput(trf);
+    // Check the test's request form before sending, so its problems show on this section.
+    if (requestForm) {
+      const result = checkBody(testRequestFormInputSchema, requestForm);
+      if (!result.ok) {
+        setTrfError(result.issues[0]?.message ?? 'Check the request form.');
+        return;
+      }
+    }
+    const body = { ...base, requestForm };
     save.mutate(
       (test ? { id: test.id, body } : { body }) as SaveLabTestInput,
       {
@@ -76,8 +212,8 @@ function TestModal({ test, onClose }: { test?: LabTest; onClose: () => void }) {
           <Button onClick={onClose} disabled={save.isPending}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : test ? 'Save test' : 'Add test'}
+          <Button type="submit" variant="primary" disabled={save.isPending || uploads > 0}>
+            {save.isPending ? 'Saving…' : uploads > 0 ? 'Uploading…' : test ? 'Save test' : 'Add test'}
           </Button>
         </>
       }
@@ -151,6 +287,7 @@ function TestModal({ test, onClose }: { test?: LabTest; onClose: () => void }) {
           <br />
           <span className="text-[13px] text-muted">Switch off to keep the test in your list without offering it.</span>
         </Checkbox>
+        <TestRequestFormEditor value={trf} onChange={setTrf} error={trfError} disabled={save.isPending} onUploading={onUploading} />
       </FieldGrid>
       <FormError>{formError}</FormError>
     </Modal>
@@ -284,6 +421,14 @@ export function TestsPanel() {
                       )}
                     </div>
                     {test.minQty ? <div className="text-[13px] text-muted">Min. {test.minQty}</div> : null}
+                    {test.requestForm ? (
+                      <div className="mt-1 text-[12px] text-muted">
+                        <Chip tone="info">
+                          Request form: {REQUEST_FORM_MODE_CHOICE.find((c) => c.value === test.requestForm!.mode)?.label ?? test.requestForm.mode}
+                          {test.requestForm.templates.length > 0 ? ` · ${plural(test.requestForm.templates.length, 'PDF')}` : ''}
+                        </Chip>
+                      </div>
+                    ) : null}
                   </Td>
                   <Td className="min-w-[120px] text-[13px]">
                     {test.method}

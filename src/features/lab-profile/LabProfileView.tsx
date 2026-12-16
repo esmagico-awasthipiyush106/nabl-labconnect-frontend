@@ -6,7 +6,6 @@ import { BankAccountPanel } from './BankAccountPanel';
 import { BookabilityBanner, DetailsPanel } from './DetailsPanel';
 import { HolidaysPanel } from './HolidaysPanel';
 import { useLabProfile } from './hooks';
-import { RequestFormPanel } from './RequestFormPanel';
 import { SampleFieldsPanel } from './SampleFieldsPanel';
 import { TestsPanel } from './TestsPanel';
 
@@ -29,7 +28,6 @@ export function LabProfileView() {
         <>
           <BookabilityBanner profile={profile.data} />
           <DetailsPanel profile={profile.data} />
-          <RequestFormPanel profile={profile.data} />
         </>
       )}
       <TestsPanel />

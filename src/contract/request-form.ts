@@ -6,7 +6,7 @@
  * Form), the answers a buyer sends with a booking, and the check both sides run.
  */
 import { z } from 'zod';
-import { FORM_FIELD_TYPES, REQUEST_FORM_MODES, type FormFieldType } from './enums';
+import { FORM_FIELD_TYPES, REQUEST_FORM_MODES, type FormFieldType, type RequestFormMode } from './enums';
 
 export const requestFormModeSchema = z.enum(REQUEST_FORM_MODES);
 export const formFieldTypeSchema = z.enum(FORM_FIELD_TYPES);
@@ -78,34 +78,13 @@ export type RequestFormAnswers = z.infer<typeof requestFormAnswersSchema>;
 
 /* ---------- materials ---------- */
 
-/** Most materials one lab can give a form of their own. */
-export const MAX_MATERIAL_FORMS = 200;
-
 /**
  * A material is the "product or material" a test runs on (`LabTest.product`). Its key ignores
- * case and repeated spaces, so "TMT  Bars" and "tmt bars" are one material with one request form.
+ * case and repeated spaces, so "TMT  Bars" and "tmt bars" are one material. Used to keep every test
+ * of a single sample on the same product.
  */
 export function materialKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-export interface MaterialGroup<T> {
-  key: string;
-  /** The name as the first of its tests spells it. */
-  name: string;
-  tests: T[];
-}
-
-/** The distinct materials of some tests, in the order they first appear. */
-export function materialsOf<T extends { product: string }>(tests: readonly T[]): MaterialGroup<T>[] {
-  const groups = new Map<string, MaterialGroup<T>>();
-  for (const test of tests) {
-    const key = materialKey(test.product);
-    const group = groups.get(key);
-    if (group) group.tests.push(test);
-    else groups.set(key, { key, name: test.product.trim().replace(/\s+/g, ' '), tests: [test] });
-  }
-  return [...groups.values()];
 }
 
 /** One answered question as stored on the booking: a copy, so later form edits do not change it. */
@@ -215,4 +194,34 @@ export function toRequestFormResponses(fields: RequestFormFields, answers: Reque
     if (f.type === 'checkboxes') return { label: f.label, type: f.type, answer: Array.isArray(answer) ? answer : [] };
     return { label: f.label, type: f.type, answer: typeof answer === 'string' ? answer.trim() : '' };
   });
+}
+
+/* ---------- a test's request form (LabConnect feedback B1.1/B1.2) ---------- */
+
+/** A test's stored request-form config (`scope_lines.request_form`); its PDF templates live as attachments. */
+export interface TestRequestFormConfig {
+  mode: RequestFormMode;
+  fields: RequestFormFields;
+}
+
+/** Reads a test's stored request-form JSON; `null` when the test has no request form. */
+export function testRequestFormConfigOf(stored: unknown): TestRequestFormConfig | null {
+  if (stored === null || stored === undefined) return null;
+  const obj = stored as { mode?: unknown; fields?: unknown };
+  const mode = requestFormModeSchema.safeParse(obj.mode);
+  if (!mode.success) return null;
+  const fields = requestFormFieldsSchema.safeParse(obj.fields ?? []);
+  return { mode: mode.data, fields: fields.success ? fields.data : [] };
+}
+
+/**
+ * What a buyer can send for a test: a filled PDF (when the mode allows it), the online form (when
+ * the mode allows it and it has questions), or neither (the test has no request form).
+ */
+export function offeredTestForm(config: TestRequestFormConfig | null): { pdf: boolean; form: RequestFormFields | null } {
+  if (!config) return { pdf: false, form: null };
+  return {
+    pdf: config.mode !== 'form',
+    form: config.mode !== 'pdf' && config.fields.length > 0 ? config.fields : null,
+  };
 }

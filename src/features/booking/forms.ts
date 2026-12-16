@@ -2,21 +2,20 @@ import type { FieldError, Resolver } from 'react-hook-form';
 import {
   DISPATCH_MODES,
   HAZARD_CLASSES,
-  MAX_REQUEST_FORM_PDFS,
   MAX_SAMPLES_PER_BOOKING,
   SAMPLE_FIELD_KEYS,
   cancelBookingBodySchema,
   createBookingBodySchema,
+  materialKey,
   rejectBookingBodySchema,
   type CreateBookingBody,
   type SampleFieldRules,
-  materialsOf,
   type DispatchMode,
   type FileRef,
   type FormField,
   type HazardClass,
   type LabDetail,
-  type PublicTest,
+  type LabDetailTest,
   type RejectReason,
   type RequestFormAnswers,
 } from '@/contract';
@@ -25,14 +24,14 @@ import { contractResolver, textOrNull } from '@/lib/forms';
 
 /* ---------- book a test ---------- */
 
-/** How the buyer sends a sample's request form, when the lab offers both. */
+/** How the buyer sends a test's request form, when the lab offers both. */
 export type RequestFormMethod = 'form' | 'pdf';
 
-/** A sample's request form as the inputs hold it: filled PDFs, uploaded when picked, or online answers. */
-export interface SampleRequestFormValues {
+/** One test's request form as the inputs hold it: filled PDFs (uploaded when picked) or online answers. */
+export interface TestFormEntry {
   method: RequestFormMethod;
   files: FileRef[];
-  /** Answers to the lab's online form, by question id. */
+  /** Answers to the test's online form, by question id. */
   answers: RequestFormAnswers;
 }
 
@@ -47,7 +46,8 @@ export interface SampleFormValues {
   material: string;
   /** The lab's tests chosen for it, all on `material`. */
   testIds: string[];
-  requestForm: SampleRequestFormValues;
+  /** Each chosen test's request form, by test id (feedback B1.1). */
+  testForms: Record<string, TestFormEntry>;
 }
 
 /** What the inputs of the booking form hold. Files are uploaded when picked. */
@@ -63,55 +63,56 @@ export interface BookingFormValues {
 
 export const BOOKING_FIELDS = ['hazardClass', 'dispatchMode', 'requestedDate', 'notes'] as const;
 
-/** What the lab offers for one material: its tests, its PDF and/or its online form's questions. */
+/** What the lab offers for one material: the tests on it, each carrying its own request form. */
 export interface MaterialOffer {
   key: string;
   name: string;
-  tests: PublicTest[];
-  pdf: FileRef | null;
-  formFields: readonly FormField[] | null;
+  tests: LabDetailTest[];
 }
 
-/** Every material of the lab's tests, each with its tests and the request form the lab asks for it. */
-export function materialOffers(lab: Pick<LabDetail, 'materialForms' | 'tests'>): MaterialOffer[] {
-  const forms = new Map(lab.materialForms.map((form) => [form.key, form]));
-  return materialsOf(lab.tests).map((group) => {
-    const form = forms.get(group.key);
-    return {
-      key: group.key,
-      name: form?.material ?? group.name,
-      tests: group.tests,
-      pdf: form?.requestForm ?? null,
-      formFields: form?.onlineForm?.fields ?? null,
-    };
-  });
+/** Every material of the lab's tests, grouped by product (feedback B1.1: the request form is per test). */
+export function materialOffers(lab: Pick<LabDetail, 'tests'>): MaterialOffer[] {
+  const groups = new Map<string, MaterialOffer>();
+  for (const test of lab.tests) {
+    const key = materialKey(test.product);
+    const group = groups.get(key);
+    if (group) group.tests.push(test);
+    else groups.set(key, { key, name: test.product.trim().replace(/\s+/g, ' '), tests: [test] });
+  }
+  return [...groups.values()];
 }
 
-/** Whether the lab asks for a request form for this material. */
-export const needsRequestForm = (offer: MaterialOffer | undefined) => Boolean(offer?.pdf || offer?.formFields);
+/** Whether a test asks the buyer for a request form. */
+export const testOffersForm = (test: LabDetailTest | undefined) => Boolean(test?.requestForm);
 
-/** How a sample's request form is sent; null when the lab needs none. One choice is used as it is. */
-export function requestFormMethodOf(offer: MaterialOffer | undefined, chosen: RequestFormMethod): RequestFormMethod | null {
-  if (!offer) return null;
-  if (offer.pdf && offer.formFields) return chosen;
-  if (offer.formFields) return 'form';
-  return offer.pdf ? 'pdf' : null;
+/** How a test's request form is sent; null when the test needs none. One choice is used as it is. */
+export function testFormMethodOf(test: LabDetailTest | undefined, chosen: RequestFormMethod): RequestFormMethod | null {
+  const form = test?.requestForm;
+  if (!form) return null;
+  const pdf = form.mode !== 'form';
+  const online = form.mode !== 'pdf' && form.fields.length > 0;
+  if (pdf && online) return chosen;
+  if (online) return 'form';
+  return pdf ? 'pdf' : null;
+}
+
+/** A test's online-form questions, or `[]` when it has none. */
+export const testFormFields = (test: LabDetailTest | undefined): readonly FormField[] => test?.requestForm?.fields ?? [];
+
+/** A blank request-form entry for a test. */
+export function blankTestForm(test: LabDetailTest | undefined): TestFormEntry {
+  return { method: 'form', files: [], answers: blankAnswers(testFormFields(test)) };
 }
 
 let uidCounter = 0;
 const nextUid = () => `s${Date.now().toString(36)}${(uidCounter += 1)}`;
 
-/** A sample on `offer` with these tests, its request form blank. */
+/** A sample on `offer` with these tests, its request forms blank. */
 export function blankSample(offer?: MaterialOffer, testIds: readonly string[] = []): SampleFormValues {
-  return {
-    uid: nextUid(),
-    name: '',
-    grade: '',
-    quantity: '',
-    material: offer?.key ?? '',
-    testIds: [...testIds],
-    requestForm: { method: 'form', files: [], answers: blankAnswers(offer?.formFields ?? []) },
-  };
+  const byId = new Map((offer?.tests ?? []).map((test) => [test.id, test]));
+  const testForms: Record<string, TestFormEntry> = {};
+  for (const id of testIds) if (byId.get(id)?.requestForm) testForms[id] = blankTestForm(byId.get(id));
+  return { uid: nextUid(), name: '', grade: '', quantity: '', material: offer?.key ?? '', testIds: [...testIds], testForms };
 }
 
 /** The samples the form opens with: one per product of the tests picked on the lab page. */
@@ -138,22 +139,32 @@ export interface BookingFormContext {
   today: string;
 }
 
-/** The `POST /bookings` body the inputs make. */
+/** The `POST /bookings` body the inputs make (feedback B1.1: one request form per test that has one). */
 export function toBookingDraft(values: BookingFormValues, context: Pick<BookingFormContext, 'labSiteId' | 'offers'>): CreateBookingBody {
   return {
     labSiteId: context.labSiteId,
     samples: values.samples.map((sample) => {
       const offer = context.offers.find((candidate) => candidate.key === sample.material);
-      const method = requestFormMethodOf(offer, sample.requestForm.method);
+      const byId = new Map((offer?.tests ?? []).map((test) => [test.id, test]));
+      const testForms = sample.testIds.flatMap((testId) => {
+        const test = byId.get(testId);
+        const method = testFormMethodOf(test, sample.testForms[testId]?.method ?? 'form');
+        if (!method) return [];
+        const entry = sample.testForms[testId];
+        return [
+          {
+            scopeLineId: testId,
+            fileIds: method === 'pdf' ? (entry?.files ?? []).map((file) => file.id) : [],
+            answers: method === 'form' ? (entry?.answers ?? {}) : undefined,
+          },
+        ];
+      });
       return {
         name: sample.name,
         grade: textOrNull(sample.grade) ?? undefined,
         quantity: textOrNull(sample.quantity) ?? undefined,
         scopeLineIds: [...sample.testIds],
-        requestForm: {
-          fileIds: method === 'pdf' ? sample.requestForm.files.map((file) => file.id) : [],
-          answers: method === 'form' ? sample.requestForm.answers : undefined,
-        },
+        testForms,
       };
     }),
     hazardClass: values.hazardClass,
@@ -164,12 +175,26 @@ export function toBookingDraft(values: BookingFormValues, context: Pick<BookingF
   };
 }
 
+/** Problems with one test's request form on a sample, or null. */
+function testFormErrors(test: LabDetailTest | undefined, entry: TestFormEntry | undefined): { files?: FieldError; answers?: Record<string, FieldError> } | null {
+  const method = testFormMethodOf(test, entry?.method ?? 'form');
+  if (!method) return null;
+  if (method === 'pdf' && !entry?.files.length) return { files: { type: 'required', message: 'Attach the request form, filled in' } };
+  if (method === 'form') {
+    const answers = Object.fromEntries(
+      Object.entries(answerErrors(testFormFields(test), entry?.answers ?? {})).map(([id, message]) => [id, { type: 'validate', message } as FieldError]),
+    );
+    if (Object.keys(answers).length > 0) return { answers };
+  }
+  return null;
+}
+
 /** Problems with one sample the form can see before sending; empty when it is ready. */
 export function sampleErrors(
   sample: SampleFormValues | undefined,
   offer: MaterialOffer | undefined,
   rules: SampleFieldRules,
-): { name?: FieldError; grade?: FieldError; quantity?: FieldError; testIds?: FieldError; requestForm?: { files?: FieldError; answers?: Record<string, FieldError> } } {
+): { name?: FieldError; grade?: FieldError; quantity?: FieldError; testIds?: FieldError; testForms?: Record<string, { files?: FieldError; answers?: Record<string, FieldError> }> } {
   const errors: ReturnType<typeof sampleErrors> = {};
   const required = (message: string): FieldError => ({ type: 'required', message });
   if (!sample?.name.trim()) errors.name = required('Name the sample');
@@ -177,16 +202,13 @@ export function sampleErrors(
     if (rules[key] === 'required' && !sample?.[key].trim()) errors[key] = required('This lab needs it');
   }
   if (!sample?.testIds.length) errors.testIds = required('Choose at least one test');
-  const method = requestFormMethodOf(offer, sample?.requestForm.method ?? 'form');
-  if (method === 'pdf' && !sample?.requestForm.files.length) {
-    errors.requestForm = { files: required('Attach the lab’s request form, filled in') };
+  const byId = new Map((offer?.tests ?? []).map((test) => [test.id, test]));
+  const testForms: Record<string, { files?: FieldError; answers?: Record<string, FieldError> }> = {};
+  for (const testId of sample?.testIds ?? []) {
+    const found = testFormErrors(byId.get(testId), sample?.testForms[testId]);
+    if (found) testForms[testId] = found;
   }
-  if (method === 'form' && offer?.formFields) {
-    const answers = Object.fromEntries(
-      Object.entries(answerErrors(offer.formFields, sample?.requestForm.answers ?? {})).map(([id, message]) => [id, { type: 'validate', message }]),
-    );
-    if (Object.keys(answers).length > 0) errors.requestForm = { answers };
-  }
+  if (Object.keys(testForms).length > 0) errors.testForms = testForms;
   return errors;
 }
 
@@ -196,27 +218,31 @@ export function bookingFieldPaths(values: Pick<BookingFormValues, 'samples'>, of
     ...BOOKING_FIELDS,
     ...values.samples.flatMap((sample, i) => {
       const offer = offers.find((candidate) => candidate.key === sample.material);
+      const byId = new Map((offer?.tests ?? []).map((test) => [test.id, test]));
       return [
         `samples.${i}.name`,
         `samples.${i}.grade`,
         `samples.${i}.quantity`,
         `samples.${i}.testIds`,
-        `samples.${i}.requestForm.files`,
-        `samples.${i}.requestForm.answers`,
-        ...(offer?.formFields ?? []).map((field) => `samples.${i}.requestForm.answers.${field.id}`),
+        `samples.${i}.testForms`,
+        ...sample.testIds.flatMap((testId) => [
+          `samples.${i}.testForms.${testId}.files`,
+          `samples.${i}.testForms.${testId}.answers`,
+          ...testFormFields(byId.get(testId)).map((field) => `samples.${i}.testForms.${testId}.answers.${field.id}`),
+        ]),
       ];
     }),
   ];
 }
 
-/** The API names a sample's tests `scopeLineIds` and its PDFs `fileIds`; the form calls them `testIds` and `files`. */
+/** The API names a sample's tests `scopeLineIds` and a test form's PDFs `fileIds`; the form calls them `testIds` and `files`. */
 export function formPathOf(apiPath: string): string {
-  return apiPath.replace(/\.scopeLineIds$/, '.testIds').replace(/\.requestForm\.fileIds$/, '.requestForm.files');
+  return apiPath.replace(/\.scopeLineIds$/, '.testIds').replace(/(\.testForms\.[^.]+)\.fileIds$/, '$1.files');
 }
 
 /**
  * The contract's rules, plus what the form can check early: an arrival date from tomorrow that is
- * not one of the lab's holidays, the fields the lab requires, and each sample's tests and request form.
+ * not one of the lab's holidays, the fields the lab requires, and each sample's tests and request forms.
  */
 export function bookingResolver(context: BookingFormContext): Resolver<BookingFormValues, unknown, CreateBookingBody> {
   const inner = contractResolver(createBookingBodySchema, (values: BookingFormValues) => toBookingDraft(values, context));
@@ -246,73 +272,35 @@ export function toCreateBookingBody(draft: CreateBookingBody): CreateBookingBody
 }
 
 /** The live estimate's input: each sample's test prices. */
-export function samplePrices(values: Pick<BookingFormValues, 'samples'>, tests: readonly PublicTest[]): (number | null)[][] {
+export function samplePrices(values: Pick<BookingFormValues, 'samples'>, tests: readonly LabDetailTest[]): (number | null)[][] {
   const byId = new Map(tests.map((test) => [test.id, test]));
   return values.samples.map((sample) => sample.testIds.flatMap((id) => (byId.has(id) ? [byId.get(id)!.pricePaise] : [])));
 }
 
 /* ---------- auto-saved draft ---------- */
 
-/** A question as the buyer saw it when answering; a change to any part means the answer no longer fits. */
-type QuestionPrint = Pick<FormField, 'label' | 'type' | 'required'> & { options: string[] };
-
-const printOf = (field: FormField): QuestionPrint => ({
-  label: field.label,
-  type: field.type,
-  required: field.required,
-  options: field.options ?? [],
-});
-
-/** Field by field: the draft comes back from `jsonb`, which does not keep the order of keys. */
-function samePrint(saved: unknown, current: QuestionPrint): boolean {
-  if (typeof saved !== 'object' || saved === null) return false;
-  const q = saved as Record<string, unknown>;
-  return (
-    q.label === current.label &&
-    q.type === current.type &&
-    q.required === current.required &&
-    Array.isArray(q.options) &&
-    q.options.length === current.options.length &&
-    q.options.every((option, i) => option === current.options[i])
-  );
-}
-
-const isBlankAnswer = (answer: unknown) =>
-  answer === undefined || (typeof answer === 'string' && answer.trim() === '') || (Array.isArray(answer) && answer.length === 0);
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * What the booking form's draft holds: the common inputs, the uploaded documents and, per sample,
- * its typed fields, product, tests, chosen method, uploaded PDFs and each answer with its question.
- * Files are kept by reference only, never their bytes, so the draft stays small.
+ * What the booking form's draft holds: the common inputs, the uploaded documents and, per sample, its
+ * typed fields, product and chosen tests. The per-test request forms (answers and filled PDFs) are
+ * filled in again when the draft is restored, so the draft stays small and simple.
  */
-export function toBookingDraftData(values: BookingFormValues, offers: readonly MaterialOffer[]): Record<string, unknown> {
+export function toBookingDraftData(values: BookingFormValues): Record<string, unknown> {
   return {
     hazardClass: values.hazardClass,
     dispatchMode: values.dispatchMode,
     requestedDate: values.requestedDate,
     notes: values.notes,
     documents: values.documents ?? [],
-    samples: (values.samples ?? []).map((sample) => {
-      const offer = offers.find((candidate) => candidate.key === sample.material);
-      const answers: Record<string, { answer: string | string[]; question: QuestionPrint }> = {};
-      for (const field of offer?.formFields ?? []) {
-        const answer = sample.requestForm?.answers[field.id];
-        if (answer !== undefined && !isBlankAnswer(answer)) answers[field.id] = { answer, question: printOf(field) };
-      }
-      return {
-        name: sample.name,
-        grade: sample.grade,
-        quantity: sample.quantity,
-        material: sample.material,
-        testIds: sample.testIds,
-        method: sample.requestForm?.method ?? 'form',
-        files: sample.requestForm?.files ?? [],
-        answers,
-      };
-    }),
+    samples: (values.samples ?? []).map((sample) => ({
+      name: sample.name,
+      grade: sample.grade,
+      quantity: sample.quantity,
+      material: sample.material,
+      testIds: sample.testIds,
+    })),
   };
 }
 
@@ -330,16 +318,13 @@ const savedSamples = (data: Record<string, unknown>) => (Array.isArray(data.samp
 /** Ids of the uploaded files a booking draft refers to, to check they can still be used before it is restored. */
 export function draftFileIds(data: unknown): string[] {
   if (!isRecord(data)) return [];
-  const files = [
-    ...savedSamples(data).flatMap((sample) => (Array.isArray(sample.files) ? sample.files.map((file: unknown) => fileRefOf(file, 'test_request_form')) : [])),
-    ...(Array.isArray(data.documents) ? data.documents.map((doc: unknown) => fileRefOf(doc, 'booking_doc')) : []),
-  ];
-  return [...new Set(files.flatMap((file) => (file ? [file.id] : [])))];
+  const docs = Array.isArray(data.documents) ? data.documents.map((doc: unknown) => fileRefOf(doc, 'booking_doc')) : [];
+  return [...new Set(docs.flatMap((file) => (file ? [file.id] : [])))];
 }
 
 export interface RestoredBookingDraft {
   values: BookingFormValues;
-  /** Questions the buyer had answered that the lab has changed or removed since; their answers are left out. */
+  /** Questions the buyer had answered that the lab has changed or removed since (always empty now). */
   changedQuestions: string[];
   /** Names of uploaded files that are gone or already used, to upload again. */
   lostFiles: string[];
@@ -347,9 +332,9 @@ export interface RestoredBookingDraft {
 
 /**
  * Fills the booking form from a saved draft. Only known inputs of the right type come back. Left out:
- * an arrival date that is no longer after today; tests the lab no longer offers; any answer whose
- * question the lab has changed (label, type, required or options) or removed since; and any uploaded
- * file not in `usableFiles` (gone, or already part of a booking).
+ * an arrival date that is no longer after today; tests the lab no longer offers; and any uploaded
+ * document not in `usableFiles` (gone, or already part of a booking). Per-test request forms are
+ * filled in again.
  */
 export function restoreBookingDraft(
   defaults: BookingFormValues,
@@ -359,11 +344,9 @@ export function restoreBookingDraft(
   usableFiles: ReadonlySet<string> = new Set(),
 ): RestoredBookingDraft {
   const values: BookingFormValues = { ...defaults, samples: defaults.samples.map((sample) => ({ ...sample })) };
-  const changedQuestions: string[] = [];
   const lostFiles: string[] = [];
-  if (!isRecord(data)) return { values, changedQuestions, lostFiles };
+  if (!isRecord(data)) return { values, changedQuestions: [], lostFiles };
   const saved = data;
-  /** The file if it can still be used; otherwise its name goes on the list to upload again. */
   const usable = (file: FileRef | null) => {
     if (file && !usableFiles.has(file.id)) lostFiles.push(file.name);
     return file && usableFiles.has(file.id) ? file : null;
@@ -378,37 +361,18 @@ export function restoreBookingDraft(
 
   const samples = savedSamples(saved).slice(0, MAX_SAMPLES_PER_BOOKING).map((entry) => {
     const offer = offers.find((candidate) => candidate.key === entry.material);
-    const sample = blankSample(offer);
+    const testIds =
+      offer && Array.isArray(entry.testIds)
+        ? entry.testIds.filter((id): id is string => typeof id === 'string' && offer.tests.some((test) => test.id === id))
+        : [];
+    const sample = blankSample(offer, testIds);
     for (const key of ['name', 'grade', 'quantity'] as const) if (typeof entry[key] === 'string') sample[key] = entry[key];
-    if (offer && Array.isArray(entry.testIds)) {
-      sample.testIds = entry.testIds.filter((id): id is string => typeof id === 'string' && offer.tests.some((test) => test.id === id));
-    }
-    if (entry.method === 'form' || entry.method === 'pdf') sample.requestForm.method = entry.method;
-    sample.requestForm.files = (Array.isArray(entry.files) ? entry.files : [])
-      .flatMap((file: unknown) => usable(fileRefOf(file, 'test_request_form')) ?? [])
-      .slice(0, MAX_REQUEST_FORM_PDFS);
-    const fields = new Map((offer?.formFields ?? []).map((field) => [field.id, field]));
-    for (const [id, answered] of Object.entries(isRecord(entry.answers) ? entry.answers : {})) {
-      const { answer, question } = (isRecord(answered) ? answered : {}) as { answer?: unknown; question?: { label?: unknown } };
-      const field = fields.get(id);
-      const fits =
-        field !== undefined &&
-        samePrint(question, printOf(field)) &&
-        (typeof answer === 'string' || (Array.isArray(answer) && answer.every((a) => typeof a === 'string'))) &&
-        Object.keys(answerErrors([field], { [id]: answer as string | string[] })).length === 0;
-      if (fits) {
-        sample.requestForm.answers[id] = answer as string | string[];
-      } else {
-        const label = field?.label ?? (typeof question?.label === 'string' ? question.label : id);
-        changedQuestions.push(offer ? `${label} (${offer.name})` : label);
-      }
-    }
     return sample;
   });
   if (samples.length > 0) values.samples = samples;
   const documents = Array.isArray(saved.documents) ? saved.documents.map((doc: unknown) => fileRefOf(doc, 'booking_doc')) : [];
   values.documents = documents.flatMap((doc) => usable(doc) ?? []).slice(0, 10);
-  return { values, changedQuestions, lostFiles };
+  return { values, changedQuestions: [], lostFiles };
 }
 
 /* ---------- reject ---------- */

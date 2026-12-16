@@ -55,23 +55,28 @@ export const bookingActionSchema = z.enum(BOOKING_ACTIONS);
 export const bookingEventTypeSchema = z.enum(BOOKING_EVENT_TYPES);
 export const transitionActorSchema = z.enum(TRANSITION_ACTORS);
 
-/** Most samples one booking may have. */
-export const MAX_SAMPLES_PER_BOOKING = 10;
-/** Most filled request-form PDFs one sample may carry. */
-export const MAX_REQUEST_FORM_PDFS = 5;
+/** Most samples one booking may have (LabConnect feedback A2: a high sanity ceiling, not "unlimited"). */
+export const MAX_SAMPLES_PER_BOOKING = 50;
+/** Most filled request-form PDFs one test of a sample may carry (feedback A2). */
+export const MAX_REQUEST_FORM_PDFS = 20;
 /** Most tests one sample may have. */
 export const MAX_LINES_PER_BOOKING = 30;
 
-/** The request form the buyer sent for one sample: filled PDFs of the lab's form, or the answers to its online form. */
-export const bookingRequestFormSchema = z.object({
-  /** The sample's material (its tests' product). */
-  material: z.string(),
-  /** The buyer's filled copies of the lab's PDF. */
+/**
+ * The request form the buyer sent for one test of a sample (LabConnect feedback B1.1): the filled
+ * copies of the lab's PDF template, or the answers to its online form.
+ */
+export const bookingSampleTestFormSchema = z.object({
+  /** The test this form is for (`BookingLine.scopeLineId`). */
+  scopeLineId: idSchema,
+  /** The lab's name for the test, copied at booking time. */
+  parameter: z.string(),
+  /** The buyer's filled copies of the lab's PDF template. */
   files: z.array(fileRefSchema),
   /** The answers to the online form, with the questions as they were when booked. */
   responses: z.array(requestFormResponseSchema).nullable(),
 });
-export type BookingRequestForm = z.infer<typeof bookingRequestFormSchema>;
+export type BookingSampleTestForm = z.infer<typeof bookingSampleTestFormSchema>;
 
 /* ---------- create ---------- */
 
@@ -83,9 +88,9 @@ export type BookingRequestForm = z.infer<typeof bookingRequestFormSchema>;
  *   lab or an inactive one is `TEST_NOT_AVAILABLE`. "Price on request" tests are allowed; the lab
  *   prices them when it accepts the sample.
  * - `grade` and `quantity`: required when the lab says so (`LabDetail.sampleFieldRules`).
- * - `requestForm`: the lab's request form for the material (`LabDetail.materialForms`): `fileIds`,
- *   the PDF filled in (kind `test_request_form`, up to `MAX_REQUEST_FORM_PDFS`), or `answers` to the
- *   online form. When the lab offers a form for the material, one of the two is required.
+ * - `testForms`: one entry per selected test that has a request form (`PublicTest.requestForm`):
+ *   `fileIds`, the PDF template filled in (kind `test_request_form`, up to `MAX_REQUEST_FORM_PDFS`),
+ *   or `answers` to the online form. When a test offers a form, one of the two is required for it.
  */
 export const bookingSampleInputSchema = z.object({
   name: shortTextSchema,
@@ -96,12 +101,17 @@ export const bookingSampleInputSchema = z.object({
     .min(1)
     .max(MAX_LINES_PER_BOOKING)
     .refine((ids) => new Set(ids).size === ids.length, { message: 'Each test once' }),
-  requestForm: z
-    .object({
-      fileIds: z.array(idSchema).max(MAX_REQUEST_FORM_PDFS).default([]),
-      answers: requestFormAnswersSchema.optional(),
-    })
-    .default({ fileIds: [] }),
+  testForms: z
+    .array(
+      z.object({
+        scopeLineId: idSchema,
+        fileIds: z.array(idSchema).max(MAX_REQUEST_FORM_PDFS).default([]),
+        answers: requestFormAnswersSchema.optional(),
+      }),
+    )
+    .max(MAX_LINES_PER_BOOKING)
+    .default([])
+    .refine((forms) => new Set(forms.map((form) => form.scopeLineId)).size === forms.length, { message: 'One request form per test' }),
 });
 export type BookingSampleInput = z.infer<typeof bookingSampleInputSchema>;
 
@@ -384,8 +394,8 @@ export const sampleSchema = z.object({
   totalPaise: paiseSchema,
   /** Lab and admin only. */
   labNetPaise: paiseSchema.optional(),
-  /** `null` when the lab offers no request form for the material. */
-  requestForm: bookingRequestFormSchema.nullable(),
+  /** The request forms the buyer sent, one per test that has one (feedback B1.1); empty when none. */
+  requestForms: z.array(bookingSampleTestFormSchema),
   /** The lab's own id for the sample; `null` until intake. */
   labSampleId: z.string().nullable(),
   /** What the lab found at intake; `null` before. */

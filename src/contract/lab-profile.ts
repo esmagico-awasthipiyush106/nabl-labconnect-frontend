@@ -24,35 +24,9 @@ import {
   timestampSchema,
 } from './common';
 import { BOOKABILITY_ISSUES } from './enums';
-import { MAX_MATERIAL_FORMS, materialKey, requestFormFieldsSchema, requestFormModeSchema } from './request-form';
+import { requestFormFieldsSchema, requestFormModeSchema } from './request-form';
 
 export const bookabilityIssueSchema = z.enum(BOOKABILITY_ISSUES);
-
-/* ---------- profile ---------- */
-
-/** A material's request form: what its buyers fill in with a booking. */
-export const materialRequestFormSchema = z.object({
-  /** The PDF, the online form, or either one. `pdf` until the lab changes it. */
-  mode: requestFormModeSchema,
-  /** The online form's questions: the default set until the lab saves its own. */
-  fields: requestFormFieldsSchema,
-  /** True while the material uses the default questions. */
-  isDefault: z.boolean(),
-  /** The material's PDF that buyers download, fill and upload; `null` when it has none. */
-  requestForm: fileRefSchema.nullable(),
-});
-export type MaterialRequestForm = z.infer<typeof materialRequestFormSchema>;
-
-/** One material the lab tests (the `product` of its tests) and its request form. */
-export const labMaterialSchema = z.object({
-  /** `materialKey(name)`. */
-  key: z.string(),
-  name: z.string(),
-  /** Active tests on this material; 0 when only its saved form is left. */
-  testCount: z.int().min(0),
-  form: materialRequestFormSchema,
-});
-export type LabMaterial = z.infer<typeof labMaterialSchema>;
 
 /* ---------- sample fields ---------- */
 
@@ -82,7 +56,7 @@ export const sampleRefPrefixSchema = z
   .max(16)
   .regex(/^[A-Za-z0-9][A-Za-z0-9.-]*$/, 'Use letters, digits, . or -');
 
-/** `GET /lab/profile` response; also returned by `PATCH /lab/profile` and `PUT /lab/request-form/settings`. */
+/** `GET /lab/profile` response; also returned by `PATCH /lab/profile`. */
 export const labProfileSchema = z.object({
   id: idSchema,
   name: z.string(),
@@ -101,12 +75,6 @@ export const labProfileSchema = z.object({
   sampleFieldRules: sampleFieldRulesSchema,
   /** The lab's own prefix for generated sample ids (§4.6); null uses the capitals of the lab's name. */
   sampleRefPrefix: z.string().nullable(),
-  /**
-   * The materials of the lab's active tests, plus any with a saved form but no active test, in the
-   * order the lab added them. Each has its own request form; a new material starts on the default
-   * one (PDF, the default questions, no PDF uploaded).
-   */
-  materials: z.array(labMaterialSchema),
   ratingAvg: z.number().nullable(),
   ratingCount: z.int().min(0),
   /** True when `bookabilityIssues` is empty: the lab appears as bookable in search. */
@@ -135,44 +103,39 @@ export const updateLabProfileBodySchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Send at least one field' });
 export type UpdateLabProfileBody = z.infer<typeof updateLabProfileBodySchema>;
 
-/**
- * One material's form in `PUT /lab/request-form/settings`. `fields: null` keeps (or goes back to)
- * the default questions. `pdfFileId` is the material's PDF: the current one's id keeps it, a new
- * upload of kind `request_form_template` replaces it, and `null` removes it. With `form` or `both`
- * the form needs at least one question.
- */
-export const materialFormBodySchema = z
-  .object({
-    material: shortTextSchema,
-    mode: requestFormModeSchema,
-    fields: requestFormFieldsSchema.nullable(),
-    pdfFileId: idSchema.nullable(),
-  })
-  .refine((v) => v.mode === 'pdf' || v.fields === null || v.fields.length > 0, {
-    message: 'Add at least one question',
-    path: ['fields'],
-  });
-export type MaterialFormBody = z.infer<typeof materialFormBodySchema>;
-
-/**
- * `PUT /lab/request-form/settings`: the request forms of the materials sent. A material left out
- * keeps its form; one sent as the default form (`pdf`, `fields: null`, no PDF) goes back to it.
- */
-export const setRequestFormSettingsBodySchema = z
-  .object({
-    materials: z.array(materialFormBodySchema).min(1).max(MAX_MATERIAL_FORMS),
-  })
-  .superRefine((v, ctx) => {
-    const seen = new Set<string>();
-    v.materials.forEach((m, i) => {
-      const key = materialKey(m.material);
-      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['materials', i, 'material'], message: 'Each material once' });
-      seen.add(key);
-    });
-  });
-export type SetRequestFormSettingsBody = z.infer<typeof setRequestFormSettingsBodySchema>;
-
 /* ---------- tests (scope lines) ---------- */
+
+/** Most PDF request-form templates one test may carry (LabConnect feedback B1.1: multiple TRFs per test). */
+export const MAX_TEST_TEMPLATE_PDFS = 20;
+
+/**
+ * A test's request form as buyers get it (LabConnect feedback B1.1/B1.2), configured under Edit
+ * Test. `null` on a test with no request form.
+ */
+export const testRequestFormSchema = z.object({
+  /** The PDF to download/fill/re-upload, the online form, or either one. */
+  mode: requestFormModeSchema,
+  /** The online form's questions; empty for pdf-only. */
+  fields: requestFormFieldsSchema,
+  /** The PDF templates buyers download; empty for form-only. Fetch each link with `GET /files/:id`. */
+  templates: z.array(fileRefSchema),
+});
+export type TestRequestForm = z.infer<typeof testRequestFormSchema>;
+
+/**
+ * A test's request form in `POST`/`PATCH /lab/tests`. `templateFileIds` are uploads of kind
+ * `request_form_template` to attach (the PDFs buyers download, fill and re-upload); `fields` is the
+ * online form. `form` and `both` need at least one question. Send `requestForm: null` to remove it.
+ */
+export const testRequestFormInputSchema = z
+  .object({
+    mode: requestFormModeSchema,
+    fields: requestFormFieldsSchema.default([]),
+    templateFileIds: z.array(idSchema).max(MAX_TEST_TEMPLATE_PDFS).default([]),
+  })
+  .refine((v) => v.mode === 'pdf' || v.fields.length > 0, { message: 'Add at least one question', path: ['fields'] })
+  .refine((v) => new Set(v.templateFileIds).size === v.templateFileIds.length, { message: 'Each template once', path: ['templateFileIds'] });
+export type TestRequestFormInput = z.infer<typeof testRequestFormInputSchema>;
 
 /**
  * One test the lab offers. `parameter` is the lab's own name for the test, the only name buyers
@@ -198,6 +161,8 @@ export const labTestSchema = z.object({
   /** As declared by the lab, which is responsible for it. */
   isAccredited: z.boolean(),
   nablProduct: nablProductSchema.nullable(),
+  /** The test's request form (feedback B1.1/B1.2); `null` when it has none. */
+  requestForm: testRequestFormSchema.nullable(),
 });
 export type LabTest = z.infer<typeof labTestSchema>;
 
@@ -228,6 +193,8 @@ export const createLabTestBodySchema = z.object({
   isActive: z.boolean().default(true),
   isAccredited: z.boolean(),
   accreditationDeclared: accreditationDeclaredSchema,
+  /** The test's request form (feedback B1.1/B1.2); `null` for a test with none. */
+  requestForm: testRequestFormInputSchema.nullable().default(null),
 });
 export type CreateLabTestBody = z.infer<typeof createLabTestBodySchema>;
 
@@ -248,6 +215,8 @@ export const updateLabTestBodySchema = z
     isActive: z.boolean(),
     isAccredited: z.boolean(),
     accreditationDeclared: accreditationDeclaredSchema,
+    /** The test's request form (feedback B1.1/B1.2); `null` removes it. */
+    requestForm: testRequestFormInputSchema.nullable(),
   })
   .partial()
   .refine((v) => Object.entries(v).some(([key, x]) => key !== 'accreditationDeclared' && x !== undefined), { message: 'Send at least one field' })

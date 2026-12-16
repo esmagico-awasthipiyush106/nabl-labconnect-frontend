@@ -12,7 +12,6 @@ import { z } from 'zod';
 import {
   accreditationStatusSchema,
   dateSchema,
-  fileRefSchema,
   idSchema,
   latSchema,
   lngSchema,
@@ -20,8 +19,7 @@ import {
   paginated,
   paiseSchema,
 } from './common';
-import { requestFormFieldsSchema } from './request-form';
-import { labTestSchema, sampleFieldRulesSchema } from './lab-profile';
+import { labTestSchema, sampleFieldRulesSchema, testRequestFormSchema } from './lab-profile';
 
 /**
  * `name` (the default) lists labs alphabetically, available (bookable) labs first;
@@ -99,8 +97,12 @@ export const searchSuggestResponseSchema = z.object({
 });
 export type SearchSuggestResponse = z.infer<typeof searchSuggestResponseSchema>;
 
-/** A test as shown to buyers: an active scope line of a lab, under its `product`, with only the lab's name for it (`parameter`). */
-export const publicTestSchema = labTestSchema.omit({ isActive: true, nablProduct: true });
+/**
+ * A test as shown to buyers in search: an active scope line of a lab, under its `product`, with only
+ * the lab's name for it (`parameter`). The test's request form is carried on the lab page
+ * (`labDetailTestSchema`), not in these lighter search previews.
+ */
+export const publicTestSchema = labTestSchema.omit({ isActive: true, nablProduct: true, requestForm: true });
 export type PublicTest = z.infer<typeof publicTestSchema>;
 
 /** The lab header shared by a search result and the lab page. */
@@ -196,20 +198,12 @@ export const labDetailQuerySchema = z
   .refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'Send lat and lng together' });
 export type LabDetailQuery = z.infer<typeof labDetailQuerySchema>;
 
-/**
- * What a buyer sends with a booking for one material (`materialKey` of the tests' `product`): the
- * lab's PDF filled in, the online form answered, or either one when both are set. When both are
- * `null` that material needs no request form.
- */
-export const materialFormSchema = z.object({
-  key: z.string(),
-  material: z.string(),
-  /** The PDF to download, fill and upload. Fetch the link with `GET /files/:id` (needs a login). */
-  requestForm: fileRefSchema.nullable(),
-  /** The online form, answered in the booking's `requestForms[].answers`. */
-  onlineForm: z.object({ fields: requestFormFieldsSchema }).nullable(),
+/** A test on the lab page: a public test plus its own request form (feedback B1.1/B1.2). */
+export const labDetailTestSchema = publicTestSchema.extend({
+  /** The test's request form to download/fill/re-upload and/or answer online; `null` when it has none. */
+  requestForm: testRequestFormSchema.nullable(),
 });
-export type MaterialForm = z.infer<typeof materialFormSchema>;
+export type LabDetailTest = z.infer<typeof labDetailTestSchema>;
 
 /** `GET /labs/:id` response: the lab page. Suspended and paused labs are still returned, with `bookable: false`. */
 export const labDetailSchema = labSummarySchema.extend({
@@ -219,9 +213,7 @@ export const labDetailSchema = labSummarySchema.extend({
   /** Distinct disciplines of the lab's active tests. */
   disciplines: z.array(z.string()),
   /** All active tests, including "price on request" ones (`pricePaise: null`), which are selectable. */
-  tests: z.array(publicTestSchema),
-  /** The request form of each material of `tests`, in the order the materials first appear there. */
-  materialForms: z.array(materialFormSchema),
+  tests: z.array(labDetailTestSchema),
   /** Which sample fields the booking form must require. */
   sampleFieldRules: sampleFieldRulesSchema,
   /** The lab's holidays from today on (`YYYY-MM-DD`): not offered as arrival dates. */
